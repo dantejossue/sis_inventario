@@ -21,6 +21,7 @@ use App\Http\Controllers\BajaActivoController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\OcsInventoryController;
+use App\Http\Controllers\SigaPendienteController;
 
 // Main Page Route
 // ==========================================
@@ -188,5 +189,16 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
   // El OPERADOR queda excluido de la auditoría (supervisión/lectura).
   Route::middleware('role:ADMINISTRADOR,SERVICIOS_GENERALES')->group(function () {
     Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
+  });
+
+  // ── Integración SIGA · SOLO ADMINISTRADOR ─────────────────────────
+  // Conciliación de los valores de SIGA que siga:sync no pudo resolver.
+  Route::middleware('role:ADMINISTRADOR')->prefix('siga')->name('siga.')->group(function () {
+    Route::get('/pendientes', [SigaPendienteController::class, 'index'])->name('pendientes.index');
+    Route::get('/pendientes/{id}/opciones', [SigaPendienteController::class, 'opciones'])->name('pendientes.opciones');
+    Route::post('/pendientes/{id}/asociar', [SigaPendienteController::class, 'asociar'])->name('pendientes.asociar');
+    Route::post('/pendientes/{id}/crear', [SigaPendienteController::class, 'crear'])->name('pendientes.crear');
+    Route::post('/pendientes/{id}/ignorar', [SigaPendienteController::class, 'ignorar'])->name('pendientes.ignorar');
+    Route::post('/pendientes/{id}/reabrir', [SigaPendienteController::class, 'reabrir'])->name('pendientes.reabrir');
   });
 });

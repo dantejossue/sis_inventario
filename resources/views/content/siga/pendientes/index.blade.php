@@ -1,0 +1,389 @@
+@extends('layouts/contentNavbarLayout')
+
+@section('title', 'Pendientes de conciliación SIGA - OTI')
+
+@php
+  $tipoBadge = [
+      'CATEGORIA' => 'primary', 'MARCA' => 'info', 'MODELO' => 'secondary',
+      'UBICACION' => 'warning', 'COLABORADOR' => 'success', 'DEPENDENCIA' => 'dark',
+  ];
+  $estadoBadge = ['PENDIENTE' => 'warning', 'RESUELTO' => 'success', 'IGNORADO' => 'secondary'];
+  $nombreUsuario = fn($u) => $u?->colaborador?->nombre_completo ?: ($u?->nombre_usuario ?? '—');
+  $contextoLabel = function ($p) use ($marcasContexto, $sedesContexto) {
+      return match ($p->tipo) {
+          'MODELO' => 'Marca: ' . ($marcasContexto[$p->contexto] ?? "#{$p->contexto}"),
+          'UBICACION' => 'Sede: ' . ($sedesContexto[$p->contexto] ?? "#{$p->contexto}"),
+          default => $p->contexto,
+      };
+  };
+  $urlEstado = fn($e) => route('siga.pendientes.index', array_filter(['estado' => $e ?? 'TODOS', 'tipo' => $tipo, 'q' => $buscar]));
+@endphp
+
+@section('content')
+
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h4 class="fw-bold mb-1">
+        <span class="text-muted fw-light">Administración del Sistema / Integración SIGA /</span>
+        Pendientes de conciliación
+      </h4>
+      <p class="text-muted mb-0">
+        Valores de SIGA que la sincronización no pudo asociar a los catálogos de GAPTI. Lo que resuelvas aquí se
+        aplica a los activos en la próxima corrida de <code>siga:sync</code>.
+      </p>
+    </div>
+    <div class="text-end small">
+      @if ($ultimaSync)
+        <span class="text-muted">Última sincronización:</span>
+        <span class="fw-semibold">{{ \Illuminate\Support\Carbon::parse($ultimaSync->iniciado_en)->format('d/m/Y H:i') }}</span>
+        <span class="badge bg-label-{{ ['COMPLETADO' => 'success', 'FALLIDO' => 'danger'][$ultimaSync->estado] ?? 'info' }} ms-1">
+          {{ ucfirst(strtolower(str_replace('_', ' ', $ultimaSync->estado))) }}
+        </span>
+      @else
+        <span class="text-muted">Aún no se ha ejecutado ninguna sincronización.</span>
+      @endif
+    </div>
+  </div>
+
+  {{-- Estados --}}
+  <ul class="nav nav-pills flex-wrap gap-2 mb-4">
+    @foreach (\App\Models\SigaPendiente::ESTADOS as $e)
+      <li class="nav-item">
+        <a class="nav-link {{ $estado === $e ? 'active' : '' }}" href="{{ $urlEstado($e) }}">
+          {{ ucfirst(strtolower($e)) }}s
+          <span class="badge rounded-pill {{ $estado === $e ? 'bg-white text-primary' : 'bg-label-' . $estadoBadge[$e] }} ms-1">{{ $conteos[$e] ?? 0 }}</span>
+        </a>
+      </li>
+    @endforeach
+    <li class="nav-item">
+      <a class="nav-link {{ $estado === null ? 'active' : '' }}" href="{{ $urlEstado(null) }}">Todos</a>
+    </li>
+  </ul>
+
+  {{-- Filtros --}}
+  <div class="card mb-4">
+    <div class="card-body">
+      <form method="GET" class="row g-3 align-items-end">
+        <input type="hidden" name="estado" value="{{ $estado ?? 'TODOS' }}">
+        <div class="col-lg-4 col-md-6">
+          <label class="form-label">Tipo</label>
+          <select class="form-select" name="tipo">
+            <option value="">Todos</option>
+            @foreach (\App\Models\SigaPendiente::TIPO_LABELS as $t => $label)
+              <option value="{{ $t }}" @selected($tipo === $t)>
+                {{ $label }}{{ ($pendientesPorTipo[$t] ?? 0) ? ' (' . $pendientesPorTipo[$t] . ' pendientes)' : '' }}
+              </option>
+            @endforeach
+          </select>
+        </div>
+        <div class="col-lg-5 col-md-6">
+          <label class="form-label">Valor en SIGA</label>
+          <input type="text" class="form-control" name="q" value="{{ $buscar }}" placeholder="Buscar texto…">
+        </div>
+        <div class="col-lg-3 col-md-12 d-flex gap-2">
+          <button class="btn btn-primary w-100"><i class="bx bx-filter-alt me-1"></i> Filtrar</button>
+          <a href="{{ route('siga.pendientes.index') }}" class="btn btn-outline-secondary" title="Limpiar filtros"><i class="bx bx-reset"></i></a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header border-bottom">
+      <h5 class="mb-0">Valores ({{ $pendientes->total() }})</h5>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0 small" id="tablaPendientesSiga">
+        <thead>
+          <tr>
+            <th>Tipo</th>
+            <th>Valor en SIGA</th>
+            <th>Contexto</th>
+            <th class="text-end">Veces visto</th>
+            <th>Último activo</th>
+            <th>Última vez</th>
+            <th>Estado</th>
+            <th class="text-end">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @forelse ($pendientes as $p)
+            @php $ctx = $contextoLabel($p); @endphp
+            <tr data-id="{{ $p->id_pendiente }}" data-tipo="{{ $p->tipo }}" data-tipo-label="{{ $p->tipoLabel() }}"
+              data-valor="{{ $p->valor_origen }}" data-contexto="{{ $ctx }}">
+              <td><span class="badge bg-label-{{ $tipoBadge[$p->tipo] ?? 'secondary' }}">{{ $p->tipoLabel() }}</span></td>
+              <td class="fw-semibold" style="max-width: 320px">{{ $p->valor_origen }}</td>
+              <td class="text-muted">{{ $ctx ?: '—' }}</td>
+              <td class="text-end">{{ number_format($p->veces_visto) }}</td>
+              <td class="text-nowrap">
+                @if ($p->codigo_siga_activo && isset($activosPorCodigo[$p->codigo_siga_activo]))
+                  <a href="{{ route('activos.ver', $activosPorCodigo[$p->codigo_siga_activo]) }}">{{ $p->codigo_siga_activo }}</a>
+                @else
+                  {{ $p->codigo_siga_activo ?? '—' }}
+                @endif
+              </td>
+              <td class="text-nowrap">{{ $p->ultima_vez_en?->format('d/m/Y H:i') }}</td>
+              <td>
+                <span class="badge bg-label-{{ $estadoBadge[$p->estado] }}">{{ ucfirst(strtolower($p->estado)) }}</span>
+                @if ($p->estado === 'RESUELTO')
+                  <small class="d-block mt-1">
+                    → {{ $destinos[$p->tipo][$p->id_destino_resuelto] ?? "#{$p->id_destino_resuelto}" }}
+                  </small>
+                @endif
+                @if ($p->estado !== 'PENDIENTE')
+                  <small class="text-muted d-block">{{ $nombreUsuario($p->resueltoPor) }} · {{ $p->resuelto_en?->format('d/m/Y') }}</small>
+                @endif
+              </td>
+              <td>
+                <div class="d-flex gap-2 justify-content-end">
+                  @if ($p->estado !== 'RESUELTO')
+                    <button type="button" class="btn-action-icon action-edit btn-asociar" data-bs-toggle="tooltip"
+                      title="Asociar a una fila existente">
+                      <i class="bx bx-link"></i>
+                    </button>
+                    <button type="button" class="btn-action-icon action-activate btn-crear" data-bs-toggle="tooltip"
+                      title="Crear como nuevo">
+                      <i class="bx bx-plus"></i>
+                    </button>
+                  @endif
+                  @if ($p->estado === 'PENDIENTE')
+                    <button type="button" class="btn-action-icon action-deactivate btn-ignorar" data-bs-toggle="tooltip"
+                      title="Ignorar">
+                      <i class="bx bx-block"></i>
+                    </button>
+                  @else
+                    <button type="button" class="btn-action-icon action-password btn-reabrir" data-bs-toggle="tooltip"
+                      title="Reabrir como pendiente">
+                      <i class="bx bx-undo"></i>
+                    </button>
+                  @endif
+                </div>
+              </td>
+            </tr>
+          @empty
+            <tr>
+              <td colspan="8" class="text-center text-muted py-4">
+                {{ $estado === 'PENDIENTE' ? 'No hay valores pendientes de conciliar.' : 'Sin registros para este filtro.' }}
+              </td>
+            </tr>
+          @endforelse
+        </tbody>
+      </table>
+    </div>
+    @if ($pendientes->hasPages())
+      <div class="card-footer">{{ $pendientes->links('pagination::bootstrap-5') }}</div>
+    @endif
+  </div>
+
+  {{-- ═══════════════════════════════════════════
+       MODAL — ASOCIAR A FILA EXISTENTE
+  ═══════════════════════════════════════════ --}}
+  <div class="modal fade" id="modalAsociar" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+      <div class="modal-content">
+        <div class="modal-header border-bottom py-5">
+          <h5 class="modal-title fw-bold d-flex align-items-center">
+            <i class="bx bx-link me-2"></i>Asociar a <span class="js-tipo-label ms-1"></span> existente
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <form id="formAsociar" method="POST">
+          @csrf
+          <div class="modal-body py-5">
+            <div class="alert alert-secondary small mb-4">
+              <div>Valor en SIGA: <strong class="js-valor"></strong></div>
+              <div class="js-contexto-wrap">Contexto: <span class="js-contexto"></span></div>
+            </div>
+
+            <label class="form-label" for="asociar_id_destino">
+              <span class="js-tipo-label"></span> en GAPTI <span class="text-danger">*</span>
+            </label>
+            <select class="form-select" id="asociar_id_destino" name="id_destino"></select>
+            <div class="invalid-feedback d-block js-error" data-campo="id_destino"></div>
+            <small class="text-muted d-block mt-2 js-hint-contexto"></small>
+          </div>
+
+          <div class="modal-footer border-top py-5">
+            <button type="button" class="btn btn-label-danger" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="btnAsociar">
+              <span class="spinner-border spinner-border-sm d-none me-1" role="status"></span>
+              Asociar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {{-- ═══════════════════════════════════════════
+       MODAL — CREAR FILA NUEVA
+  ═══════════════════════════════════════════ --}}
+  <div class="modal fade" id="modalCrear" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+      <div class="modal-content">
+        <div class="modal-header border-bottom py-5">
+          <h5 class="modal-title fw-bold d-flex align-items-center">
+            <i class="bx bx-plus-circle me-2"></i>Crear en catálogo: <span class="js-tipo-label ms-1"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <form id="formCrear" method="POST">
+          @csrf
+          <div class="modal-body py-5">
+            <div class="alert alert-secondary small mb-4">
+              <div>Valor en SIGA: <strong class="js-valor"></strong></div>
+              <div class="js-contexto-wrap">Se creará en: <span class="js-contexto"></span></div>
+            </div>
+
+            {{-- Nombre (todos menos colaborador) --}}
+            <div class="campos-tipo" data-tipos="CATEGORIA,MARCA,MODELO,UBICACION,DEPENDENCIA">
+              <div class="form-floating form-floating-outline mb-4">
+                <input type="text" class="form-control" id="crear_nombre" name="nombre" placeholder="Nombre">
+                <label>Nombre <span class="text-danger">*</span></label>
+                <div class="invalid-feedback"></div>
+              </div>
+            </div>
+
+            {{-- Categoría --}}
+            <div class="campos-tipo" data-tipos="CATEGORIA">
+              <div class="form-floating form-floating-outline mb-4">
+                <select class="form-select" name="icono">
+                  <option value="">Genérico (bx-package)</option>
+                  @foreach ($iconosCategoria as $icono)
+                    <option value="{{ $icono }}">{{ $icono }}</option>
+                  @endforeach
+                </select>
+                <label>Ícono</label>
+                <div class="invalid-feedback"></div>
+              </div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" value="1" id="crear_ficha" name="requiere_ficha_tecnica">
+                <label class="form-check-label" for="crear_ficha">Requiere ficha técnica (cómputo / red)</label>
+              </div>
+            </div>
+
+            {{-- Modelo --}}
+            <div class="campos-tipo" data-tipos="MODELO">
+              <div class="form-floating form-floating-outline mb-4">
+                <select class="form-select" name="id_categoria">
+                  <option value="">Sin categoría</option>
+                  @foreach ($categorias as $cat)
+                    <option value="{{ $cat->id_categoria }}">{{ $cat->nombre }}</option>
+                  @endforeach
+                </select>
+                <label>Categoría</label>
+                <div class="invalid-feedback"></div>
+              </div>
+              <div class="form-floating form-floating-outline mb-2">
+                <input type="text" class="form-control" name="descripcion" placeholder="Descripción breve">
+                <label>Descripción</label>
+                <div class="invalid-feedback"></div>
+              </div>
+            </div>
+
+            {{-- Ubicación --}}
+            <div class="campos-tipo" data-tipos="UBICACION">
+              <div class="row g-3">
+                <div class="col-sm-7">
+                  <div class="form-floating form-floating-outline">
+                    <select class="form-select" name="tipo">
+                      @foreach ($tiposUbicacion as $t)
+                        <option value="{{ $t }}" @selected($t === 'OFICINA')>{{ ucfirst(strtolower($t)) }}</option>
+                      @endforeach
+                    </select>
+                    <label>Tipo <span class="text-danger">*</span></label>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+                <div class="col-sm-5">
+                  <div class="form-floating form-floating-outline">
+                    <input type="text" class="form-control" name="codigo" placeholder="Código">
+                    <label>Código</label>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {{-- Colaborador --}}
+            <div class="campos-tipo" data-tipos="COLABORADOR">
+              <div class="form-floating form-floating-outline mb-4">
+                <input type="text" class="form-control" id="crear_nro_documento" name="nro_documento" placeholder="Documento">
+                <label>N° de documento <span class="text-danger">*</span></label>
+                <div class="invalid-feedback"></div>
+              </div>
+              <div class="form-floating form-floating-outline mb-4">
+                <input type="text" class="form-control text-uppercase" name="per_nombre" placeholder="Nombres">
+                <label>Nombres <span class="text-danger">*</span></label>
+                <div class="invalid-feedback"></div>
+              </div>
+              <div class="row g-3 mb-4">
+                <div class="col-sm-6">
+                  <div class="form-floating form-floating-outline">
+                    <input type="text" class="form-control text-uppercase" name="per_apepat" placeholder="Apellido paterno">
+                    <label>Apellido paterno <span class="text-danger">*</span></label>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+                <div class="col-sm-6">
+                  <div class="form-floating form-floating-outline">
+                    <input type="text" class="form-control text-uppercase" name="per_apemat" placeholder="Apellido materno">
+                    <label>Apellido materno</label>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="row g-3">
+                <div class="col-sm-6">
+                  <div class="form-floating form-floating-outline">
+                    <select class="form-select" name="tipo_colaborador">
+                      @foreach ($tiposColaborador as $t)
+                        <option value="{{ $t }}" @selected($t === \App\Models\Colaborador::TIPO_DEFAULT)>{{ $t }}</option>
+                      @endforeach
+                    </select>
+                    <label>Condición laboral <span class="text-danger">*</span></label>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+                <div class="col-sm-6">
+                  <div class="form-floating form-floating-outline">
+                    <input type="text" class="form-control" name="cargo" placeholder="Cargo">
+                    <label>Cargo</label>
+                    <div class="invalid-feedback"></div>
+                  </div>
+                </div>
+              </div>
+              <small class="text-muted d-block mt-3">
+                Sede/dependencia y el resto de datos se completan después desde Colaboradores.
+              </small>
+            </div>
+          </div>
+
+          <div class="modal-footer border-top py-5">
+            <button type="button" class="btn btn-label-danger" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="btnCrear">
+              <span class="spinner-border spinner-border-sm d-none me-1" role="status"></span>
+              Crear y asociar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+@endsection
+
+@section('page-script')
+  <script>
+    window.routes = {
+      opciones: '{{ route('siga.pendientes.opciones', '__ID__') }}',
+      asociar: '{{ route('siga.pendientes.asociar', '__ID__') }}',
+      crear: '{{ route('siga.pendientes.crear', '__ID__') }}',
+      ignorar: '{{ route('siga.pendientes.ignorar', '__ID__') }}',
+      reabrir: '{{ route('siga.pendientes.reabrir', '__ID__') }}',
+    };
+  </script>
+  @vite(['resources/js/vendors/index.js', 'resources/js/pages/siga/pendientes.js'])
+@endsection

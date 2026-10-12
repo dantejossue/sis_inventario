@@ -234,6 +234,23 @@
       ]
     },
     {
+      "name": "Integración SIGA",
+      "icon": "menu-icon icon-base bx bx-sync",
+      "slug": [
+        "siga."
+      ],
+      "roles": [
+        "ADMINISTRADOR"
+      ],
+      "submenu": [
+        {
+          "url": "siga/pendientes",
+          "name": "Pendientes de conciliación",
+          "slug": "siga.pendientes.index"
+        }
+      ]
+    },
+    {
       "menuHeader": "Reportería y Auditoría",
       "roles": [
         "ADMINISTRADOR",

@@ -1,0 +1,229 @@
+import $ from 'jquery';
+import Swal from 'sweetalert2';
+import { initTooltips } from '../../plugins/bootstrap-tooltips';
+
+// Pendientes de conciliación SIGA: asociar a fila existente, crear nueva,
+// ignorar o reabrir. La tabla es paginada en el servidor, así que tras cada
+// acción se recarga la página para reflejar el nuevo estado.
+$(function () {
+  $.ajaxSetup({
+    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+  });
+
+  initTooltips();
+
+  const HINTS = {
+    MODELO: 'Solo se listan modelos de la marca indicada en el contexto.',
+    UBICACION: 'Solo se listan ubicaciones de la sede indicada en el contexto.',
+    COLABORADOR: 'Busca por número de documento o por nombre.'
+  };
+
+  const url = (ruta, id) => window.routes[ruta].replace('__ID__', id);
+
+  let actual = null; // { id, tipo, tipoLabel, valor, contexto }
+
+  function leerFila(btn) {
+    const tr = $(btn).closest('tr');
+    return {
+      id: tr.data('id'),
+      tipo: tr.data('tipo'),
+      tipoLabel: tr.data('tipo-label'),
+      // attr() y no data(): data() convierte "04512" o "1-547" en números.
+      valor: tr.attr('data-valor') ?? '',
+      contexto: tr.attr('data-contexto') ?? ''
+    };
+  }
+
+  function pintarCabecera(modal) {
+    modal.find('.js-tipo-label').text(actual.tipoLabel);
+    modal.find('.js-valor').text(actual.valor);
+    modal.find('.js-contexto').text(actual.contexto);
+    modal.find('.js-contexto-wrap').toggleClass('d-none', !actual.contexto);
+  }
+
+  function toastYRecargar(mensaje) {
+    Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1800, timerProgressBar: true })
+      .fire({ icon: 'success', title: mensaje })
+      .then(() => window.location.reload());
+  }
+
+  function errorGenerico(xhr, texto) {
+    Swal.fire({ icon: 'error', title: 'Oops...', text: xhr.responseJSON?.message ?? texto });
+  }
+
+  function cargando(btn, activo) {
+    btn.prop('disabled', activo);
+    btn.find('.spinner-border').toggleClass('d-none', !activo);
+  }
+
+  // ─── Asociar a fila existente ──────────────────────────────────────────────
+  const modalAsociar = $('#modalAsociar');
+  const formAsociar = $('#formAsociar');
+  const selDestino = $('#asociar_id_destino');
+  const btnAsociar = $('#btnAsociar');
+
+  $('#tablaPendientesSiga').on('click', '.btn-asociar', function () {
+    actual = leerFila(this);
+    pintarCabecera(modalAsociar);
+    modalAsociar.find('.js-hint-contexto').text(HINTS[actual.tipo] ?? '');
+    modalAsociar.find('.js-error').text('');
+
+    if (selDestino.hasClass('select2-hidden-accessible')) {
+      selDestino.select2('destroy');
+    }
+    selDestino.empty();
+    selDestino.select2({
+      width: '100%',
+      dropdownParent: modalAsociar,
+      placeholder: 'Buscar…',
+      language: { noResults: () => 'Sin resultados', searching: () => 'Buscando…' },
+      ajax: {
+        url: url('opciones', actual.id),
+        delay: 250,
+        data: params => ({ q: params.term ?? '' }),
+        processResults: data => data
+      }
+    });
+
+    modalAsociar.modal('show');
+  });
+
+  formAsociar.on('submit', function (e) {
+    e.preventDefault();
+    modalAsociar.find('.js-error').text('');
+    cargando(btnAsociar, true);
+
+    $.ajax({
+      url: url('asociar', actual.id),
+      type: 'POST',
+      data: { id_destino: selDestino.val() },
+      success(res) {
+        cargando(btnAsociar, false);
+        modalAsociar.modal('hide');
+        toastYRecargar(res.message);
+      },
+      error(xhr) {
+        cargando(btnAsociar, false);
+        const errors = xhr.responseJSON?.errors;
+        if (xhr.status === 422 && errors) {
+          modalAsociar.find('.js-error[data-campo="id_destino"]').text(errors.id_destino?.[0] ?? '');
+          return;
+        }
+        errorGenerico(xhr, 'No se pudo asociar el valor.');
+      }
+    });
+  });
+
+  // ─── Crear fila nueva ──────────────────────────────────────────────────────
+  const modalCrear = $('#modalCrear');
+  const formCrear = $('#formCrear');
+  const btnCrear = $('#btnCrear');
+
+  function limpiarErroresCrear() {
+    formCrear.find('.is-invalid').removeClass('is-invalid');
+    formCrear.find('.invalid-feedback').text('');
+  }
+
+  $('#tablaPendientesSiga').on('click', '.btn-crear', function () {
+    actual = leerFila(this);
+    formCrear.trigger('reset');
+    limpiarErroresCrear();
+    pintarCabecera(modalCrear);
+
+    // Solo se muestran (y envían) los campos del tipo actual.
+    formCrear.find('.campos-tipo').each(function () {
+      const aplica = String($(this).data('tipos')).split(',').includes(actual.tipo);
+      $(this).toggleClass('d-none', !aplica).find('input, select').prop('disabled', !aplica);
+    });
+
+    if (actual.tipo === 'COLABORADOR') {
+      $('#crear_nro_documento').val(actual.valor);
+    } else {
+      $('#crear_nombre').val(actual.valor);
+    }
+
+    modalCrear.modal('show');
+  });
+
+  formCrear.on('input change', 'input, select', function () {
+    $(this).removeClass('is-invalid');
+    $(this).closest('.form-floating').find('.invalid-feedback').text('');
+  });
+
+  formCrear.on('submit', function (e) {
+    e.preventDefault();
+    limpiarErroresCrear();
+    cargando(btnCrear, true);
+
+    $.ajax({
+      url: url('crear', actual.id),
+      type: 'POST',
+      data: formCrear.serialize(),
+      success(res) {
+        cargando(btnCrear, false);
+        modalCrear.modal('hide');
+        toastYRecargar(res.message);
+      },
+      error(xhr) {
+        cargando(btnCrear, false);
+        const errors = xhr.responseJSON?.errors;
+        if (xhr.status === 422 && errors) {
+          Object.keys(errors).forEach(campo => {
+            const input = formCrear.find(`[name="${campo}"]:not(:disabled)`);
+            input.addClass('is-invalid');
+            input.closest('.form-floating').find('.invalid-feedback').text(errors[campo][0]);
+          });
+          return;
+        }
+        errorGenerico(xhr, 'No se pudo crear el registro.');
+      }
+    });
+  });
+
+  // ─── Ignorar / Reabrir ─────────────────────────────────────────────────────
+  function confirmarYEnviar(btn, ruta, opciones) {
+    actual = leerFila(btn);
+
+    Swal.fire({
+      title: opciones.titulo,
+      html: `${opciones.texto}<br><strong>${$('<div>').text(actual.valor).html()}</strong>`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: opciones.color,
+      cancelButtonColor: '#8592a3',
+      confirmButtonText: opciones.boton,
+      cancelButtonText: 'Cancelar'
+    }).then(result => {
+      if (!result.isConfirmed) return;
+
+      $(btn).prop('disabled', true);
+      $.ajax({
+        url: url(ruta, actual.id),
+        type: 'POST',
+        success: res => toastYRecargar(res.message),
+        error(xhr) {
+          $(btn).prop('disabled', false);
+          errorGenerico(xhr, 'No se pudo completar la acción.');
+        }
+      });
+    });
+  }
+
+  $('#tablaPendientesSiga').on('click', '.btn-ignorar', function () {
+    confirmarYEnviar(this, 'ignorar', {
+      titulo: '¿Ignorar este valor?',
+      texto: 'Dejará de aparecer como pendiente y los activos quedarán sin este dato.',
+      color: '#d33',
+      boton: 'Sí, ignorar'
+    });
+  });
+
+  $('#tablaPendientesSiga').on('click', '.btn-reabrir', function () {
+    confirmarYEnviar(this, 'reabrir', {
+      titulo: '¿Reabrir este valor?',
+      texto: 'Volverá a quedar pendiente y su asociación dejará de aplicarse en la próxima sincronización.',
+      color: '#696cff',
+      boton: 'Sí, reabrir'
+    });
+  });
+});
