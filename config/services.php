@@ -40,4 +40,9 @@ return [
         'timeout' => (int) env('OCS_API_TIMEOUT', 15),
     ],
 
+    // Sincronización SIGA -> GAPTI (php artisan siga:sync)
+    'siga' => [
+        'alert_email' => env('SIGA_SYNC_ALERT_EMAIL'),
+    ],
+
 ];

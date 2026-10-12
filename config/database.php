@@ -115,6 +115,22 @@ return [
             // 'trust_server_certificate' => env('DB_TRUST_SERVER_CERTIFICATE', 'false'),
         ],
 
+        // SIGA (SQL Server) — SOLO LECTURA. Usar un usuario con GRANT SELECT
+        // únicamente sobre las tablas que lee siga:sync; GAPTI nunca escribe en SIGA.
+        'siga' => [
+            'driver' => 'sqlsrv',
+            'host' => env('SIGA_DB_HOST', '127.0.0.1'),
+            'port' => env('SIGA_DB_PORT', '1433'),
+            'database' => env('SIGA_DB_DATABASE', 'SIGA'),
+            'username' => env('SIGA_DB_USERNAME'),
+            'password' => env('SIGA_DB_PASSWORD'),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'encrypt' => env('SIGA_DB_ENCRYPT', 'yes'),
+            'trust_server_certificate' => env('SIGA_DB_TRUST_SERVER_CERTIFICATE', false),
+        ],
+
     ],
 
     /*
