@@ -214,10 +214,10 @@
         <div class="mb-3">
           <label class="form-label fw-semibold">Tipo de Colaborador <span class="text-danger">*</span></label>
           <select name="tipo_colaborador" class="form-select @error('tipo_colaborador') is-invalid @enderror">
-            @foreach (['ADMINISTRATIVO', 'DOCENTE', 'TECNICO', 'PRACTICANTE', 'EXTERNO'] as $tipo)
+            @foreach (\App\Models\Colaborador::TIPOS as $tipo)
               <option value="{{ $tipo }}"
-                {{ old('tipo_colaborador', $col?->tipo_colaborador ?? 'ADMINISTRATIVO') === $tipo ? 'selected' : '' }}>
-                {{ ucfirst(strtolower($tipo)) }}
+                {{ old('tipo_colaborador', $col?->tipo_colaborador ?? \App\Models\Colaborador::TIPO_DEFAULT) === $tipo ? 'selected' : '' }}>
+                {{ $tipo }}
               </option>
             @endforeach
           </select>

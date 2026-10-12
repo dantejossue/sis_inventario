@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Colaborador;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -103,16 +104,32 @@ class CreateAdmin extends Command
             return self::FAILURE;
         }
 
-        $documentoExiste = DB::table('colaboradores')
+        // Con el padrón de SIGA cargado, el administrador suele existir ya como
+        // colaborador: en ese caso se reutiliza en vez de duplicarlo.
+        $colaboradorExistente = DB::table('colaboradores')
             ->where('nro_documento', $documento)
-            ->exists();
+            ->first();
 
-        if ($documentoExiste) {
-            $this->error(
-                "Ya existe un colaborador con el documento '{$documento}'."
-            );
+        if ($colaboradorExistente) {
+            $tieneUsuario = DB::table('usuarios')
+                ->where('id_colaborador', $colaboradorExistente->id_colaborador)
+                ->exists();
 
-            return self::FAILURE;
+            if ($tieneUsuario) {
+                $this->error(
+                    "El colaborador con documento '{$documento}' ya tiene un usuario asignado."
+                );
+
+                return self::FAILURE;
+            }
+
+            $nombreExistente = trim("{$colaboradorExistente->per_nombre} {$colaboradorExistente->per_apepat} {$colaboradorExistente->per_apemat}");
+
+            if (!$this->confirm("Ya existe el colaborador '{$nombreExistente}' con ese documento. ¿Usarlo para el administrador?", true)) {
+                $this->warn('Operación cancelada.');
+
+                return self::SUCCESS;
+            }
         }
 
         /*
@@ -180,19 +197,21 @@ class CreateAdmin extends Command
             $apellidoMaterno,
             $usuario,
             $password,
-            $rol
+            $rol,
+            $colaboradorExistente
         ) {
-            $idColaborador = DB::table('colaboradores')->insertGetId([
-                'nro_documento'    => $documento,
-                'per_nombre'       => mb_strtoupper($nombre),
-                'per_apepat'       => mb_strtoupper($apellidoPaterno),
-                'per_apemat'       => $apellidoMaterno
-                    ? mb_strtoupper($apellidoMaterno)
-                    : null,
-                'cargo'            => 'ADMINISTRADOR DE SISTEMAS',
-                'tipo_colaborador' => 'ADMINISTRATIVO',
-                'estado'           => 'ACTIVO',
-            ]);
+            $idColaborador = $colaboradorExistente?->id_colaborador
+                ?? DB::table('colaboradores')->insertGetId([
+                    'nro_documento'    => $documento,
+                    'per_nombre'       => mb_strtoupper($nombre),
+                    'per_apepat'       => mb_strtoupper($apellidoPaterno),
+                    'per_apemat'       => $apellidoMaterno
+                        ? mb_strtoupper($apellidoMaterno)
+                        : null,
+                    'cargo'            => 'ADMINISTRADOR DE SISTEMAS',
+                    'tipo_colaborador' => Colaborador::TIPO_DEFAULT,
+                    'estado'           => 'ACTIVO',
+                ]);
 
             DB::table('usuarios')->insert([
                 'id_colaborador' => $idColaborador,

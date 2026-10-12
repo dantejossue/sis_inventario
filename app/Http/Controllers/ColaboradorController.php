@@ -52,7 +52,7 @@ class ColaboradorController extends Controller
                     'OTRO',
                 ]),
             ],
-            'tipo_colaborador'   => 'required|in:ADMINISTRATIVO,DOCENTE,TECNICO,PRACTICANTE,EXTERNO',
+            'tipo_colaborador'   => ['required', Rule::in(Colaborador::TIPOS)],
             'fecha_ingreso'      => 'nullable|date',
             'fecha_salida'       => 'nullable|date|after_or_equal:fecha_ingreso',
         ], [
@@ -109,7 +109,7 @@ class ColaboradorController extends Controller
             'per_foto'           => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
             'id_sede_dependencia' => 'nullable|exists:sede_dependencia,id_sede_dependencia',
             'cargo'              => 'nullable|string|max:100',
-            'tipo_colaborador'   => 'required|in:ADMINISTRATIVO,DOCENTE,TECNICO,PRACTICANTE,EXTERNO',
+            'tipo_colaborador'   => ['required', Rule::in(Colaborador::TIPOS)],
             'fecha_ingreso'      => 'nullable|date',
             'fecha_salida'       => 'nullable|date|after_or_equal:fecha_ingreso',
         ], [

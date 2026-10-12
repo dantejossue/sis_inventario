@@ -64,9 +64,9 @@ class DemoSeeder extends Seeder
         // ── Colaboradores OTI ─────────────────────────────────────────
         $colabs = [];
         foreach ([
-            ['45871236', 'Juan', 'Pérez', 'Quispe', 'Jefe de OTI', 'ADMINISTRATIVO'],
-            ['41258963', 'María', 'Gómez', 'Torres', 'Soporte Técnico', 'TECNICO'],
-            ['70123456', 'Luis', 'Ramírez', 'Vega', 'Analista de Redes', 'TECNICO'],
+            ['45871236', 'Juan', 'Pérez', 'Quispe', 'Jefe de OTI', 'Nombrado'],
+            ['41258963', 'María', 'Gómez', 'Torres', 'Soporte Técnico', 'Contrato-CAS'],
+            ['70123456', 'Luis', 'Ramírez', 'Vega', 'Analista de Redes', 'Contrato-CAS'],
         ] as [$doc, $nom, $ap, $am, $cargo, $tipo]) {
             $colabs[] = DB::table('colaboradores')->insertGetId([
                 'nro_documento' => $doc, 'per_nombre' => $nom, 'per_apepat' => $ap, 'per_apemat' => $am,

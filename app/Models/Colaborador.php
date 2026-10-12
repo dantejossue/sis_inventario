@@ -69,6 +69,18 @@ class Colaborador extends Model
         );
     }
 
+    /** Condición laboral (ENUM tipo_colaborador, padrón SIGA). */
+    public const TIPOS = [
+        'Nombrado',
+        'Contrato-CAS',
+        'Contrato plazo fijo',
+        'Contrato plazo indeterminado',
+        'Destacado externo',
+        'Personal externo',
+    ];
+
+    public const TIPO_DEFAULT = 'Nombrado';
+
     public const CARGOS = [
         'JEFE' => 'Jefe',
         'ESPECIALISTA' => 'Especialista',
