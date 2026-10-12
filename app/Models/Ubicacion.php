@@ -13,6 +13,9 @@ class Ubicacion extends Model
     // La BD gestiona creado_en / actualizado_en (useCurrent / useCurrentOnUpdate)
     public $timestamps = false;
 
+    /** Tipos que se pueden registrar desde la UI (SEDE/EDIFICIO quedan para carga inicial). */
+    public const TIPOS = ['PABELLON', 'PISO', 'OFICINA', 'ALMACEN', 'AULA', 'LABORATORIO', 'OTRO'];
+
     protected $fillable = [
         'id_sede',
         'id_ubicacion_padre',

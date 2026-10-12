@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class UbicacionController extends Controller
 {
-    private const TIPOS = ['PABELLON', 'PISO', 'OFICINA', 'ALMACEN', 'AULA', 'LABORATORIO', 'OTRO'];
+    private const TIPOS = Ubicacion::TIPOS;
 
     public function index()
     {
