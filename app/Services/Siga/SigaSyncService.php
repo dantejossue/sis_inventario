@@ -40,7 +40,7 @@ class SigaSyncService
                 WHEN '74-0950' THEN 'CPU'
                 WHEN '74-7700' THEN 'Monitor'
                 WHEN '74-8037' THEN 'Monitor'
-                WHEN '74-7868' THEN 'Monitor'
+                WHEN '74-7868' THEN 'All in One'
                 WHEN '95-5835' THEN 'Monitor'
                 WHEN '74-9500' THEN 'Teclado'
                 WHEN '74-9556' THEN 'Teclado'
@@ -123,6 +123,10 @@ class SigaSyncService
                 WHEN '95-0466' THEN 'Certificación de cableado'
                 ELSE 'Sin clasificar'
             END AS categoria_ti,
+            p.GRUPO_BIEN,
+            p.CLASE_BIEN,
+            p.FAMILIA_BIEN,
+            p.ITEM_BIEN,
 
             p.TIPO_MARCA,
             p.MARCA,
@@ -359,20 +363,20 @@ class SigaSyncService
         $activo->marcarOrigenCondicion('REGULARIZACION', null, null, self::MOTIVO_HISTORIAL);
         $activo->save();
 
-        if (! blank($fila->observaciones_tecnicas)) {
-            DB::table('activo_tecnico')->insert([
-                'id_activo' => $activo->id_activo,
-                'observaciones_tecnicas' => $fila->observaciones_tecnicas,
-            ]);
-        }
+        $activo->asegurarFichaTecnica($this->valoresInicialesFicha($fila));
 
         return $activo;
     }
 
-    /** OBSERVADO = visible pero con catálogos por resolver (categoría o modelo). */
+    /**
+     * OBSERVADO = visible pero con catálogos por resolver (categoría o modelo).
+     * El modelo genérico conserva la marca, pero el modelo real sigue faltando.
+     */
     private function estadoCatalogos(?int $idCategoria, ?int $idModelo): string
     {
-        return ($idCategoria === null || $idModelo === null) ? 'OBSERVADO' : 'REGISTRADO';
+        return ($idCategoria === null || $idModelo === null || $this->resolver->esModeloGenerico($idModelo))
+            ? 'OBSERVADO'
+            : 'REGISTRADO';
     }
 
     /**
@@ -448,10 +452,13 @@ class SigaSyncService
         // Los catálogos (categoría/modelo) nunca generan conflicto de "quién manda":
         // solo GAPTI los asigna, así que si SIGA ahora resuelve algo que antes
         // estaba NULL se completa; si ya había un valor puesto a mano, se respeta.
+        // El modelo genérico cuenta como vacío: un modelo real de SIGA lo reemplaza.
         if ($activo->id_categoria === null && $idCategoria !== null) {
             $cambiosAutomaticos['id_categoria'] = $idCategoria;
         }
-        if ($activo->id_modelo === null && $idModelo !== null) {
+        $sigaTraeModeloReal = $idModelo !== null && ! $this->resolver->esModeloGenerico($idModelo);
+        if (($activo->id_modelo === null && $idModelo !== null)
+            || ($this->resolver->esModeloGenerico($activo->id_modelo) && $sigaTraeModeloReal)) {
             $cambiosAutomaticos['id_modelo'] = $idModelo;
         }
 
@@ -471,6 +478,10 @@ class SigaSyncService
 
         $activo->save();
 
+        // Completa la ficha que falte (p. ej. activos de corridas anteriores o
+        // cuya categoría se resolvió ahora); una ficha existente no se toca.
+        $activo->asegurarFichaTecnica($this->valoresInicialesFicha($fila));
+
         $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $fila);
 
         if ($hayConflicto) {
@@ -479,6 +490,17 @@ class SigaSyncService
         } elseif ($cambiosAutomaticos !== []) {
             $this->activosActualizados++;
         }
+    }
+
+    /**
+     * OBSERV_FISICO de SIGA solo se lleva a la ficha al crearla. En categorías
+     * sin ficha técnica queda únicamente en raw_siga del snapshot.
+     */
+    private function valoresInicialesFicha(object $fila): array
+    {
+        return blank($fila->observaciones_tecnicas)
+            ? []
+            : ['observaciones_tecnicas' => $fila->observaciones_tecnicas];
     }
 
     private function guardarSnapshot(int $idActivo, string $codigoSiga, array $snapshot, object $filaCruda): void

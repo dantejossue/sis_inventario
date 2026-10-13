@@ -25,10 +25,18 @@ use Illuminate\Support\Str;
  */
 class SigaCorrespondenceResolver
 {
+    /** Nombre del modelo genérico que conserva la marca cuando SIGA no trae un modelo utilizable. */
+    public const MODELO_GENERICO = 'SIN MODELO';
+
+    /** Valores que SIGA usa en marca/modelo para decir "sin dato" (ya normalizados). */
+    private const VALORES_SIN_DATO = ['S/M', 'SIN MARCA', 'S/MARCA', 'SIN MODELO', 'S/MODELO', 'NO PRECISA', 'N/A', 'NA', '-', '--'];
+
     /** Caches en memoria para no golpear la BD por cada fila del query. */
     private array $categoriaByNombre = [];
     private array $marcaByNombre = [];
     private array $modeloByMarcaYNombre = [];
+    /** id_marca => id_modelo del modelo genérico (se crea al primer uso). */
+    private array $modeloGenericoByMarca = [];
     private array $colaboradorByDocumento = [];
     private array $sedeByCodigoSiga = [];
     private array $ubicacionByClave = [];
@@ -54,10 +62,14 @@ class SigaCorrespondenceResolver
 
         foreach (Modelo::query()->select('id_modelo', 'id_marca', 'nombre')->get() as $m) {
             $this->modeloByMarcaYNombre[$m->id_marca . '|' . $this->normalizar($m->nombre)] = $m->id_modelo;
+
+            if ($this->normalizar($m->nombre) === self::MODELO_GENERICO) {
+                $this->modeloGenericoByMarca[$m->id_marca] = $m->id_modelo;
+            }
         }
 
         foreach (Colaborador::query()->select('id_colaborador', 'nro_documento')->get() as $c) {
-            $this->colaboradorByDocumento[trim((string) $c->nro_documento)] = $c->id_colaborador;
+            $this->colaboradorByDocumento[self::claveDocumento($c->nro_documento)] = $c->id_colaborador;
         }
 
         foreach (DB::table('sedes')->select('id_sede', 'codigo_siga_sede')->whereNotNull('codigo_siga_sede')->get() as $s) {
@@ -94,6 +106,29 @@ class SigaCorrespondenceResolver
         // Sin tildes porque los catálogos de GAPTI se cargaron sin ellas
         // ("Telefonia") y la consulta de SIGA las trae ("Telefonía").
         return trim(preg_replace('/\s+/u', ' ', mb_strtoupper(Str::ascii($texto))));
+    }
+
+    /**
+     * Clave de búsqueda de un documento de identidad: sin ceros a la izquierda.
+     * SIGA guarda el DNI con sus 8 dígitos ("00515158"), pero una carga que lo
+     * trató como número lo deja en "515158"; ambos deben encontrar al mismo
+     * colaborador.
+     */
+    public static function claveDocumento(?string $documento): string
+    {
+        $documento = trim((string) $documento);
+
+        return ctype_digit($documento) ? (ltrim($documento, '0') ?: '0') : $documento;
+    }
+
+    private function esSinDato(?string $valor): bool
+    {
+        return blank($valor) || in_array(self::normalizar($valor), self::VALORES_SIN_DATO, true);
+    }
+
+    public function esModeloGenerico(?int $idModelo): bool
+    {
+        return $idModelo !== null && in_array($idModelo, $this->modeloGenericoByMarca, true);
     }
 
     private function claveAlias(string $tipo, string $valorOrigen, ?string $contexto): string
@@ -135,7 +170,7 @@ class SigaCorrespondenceResolver
 
     public function resolverMarca(?string $marcaSiga, string $codigoSigaActivo): ?int
     {
-        if (blank($marcaSiga)) {
+        if ($this->esSinDato($marcaSiga)) {
             return null;
         }
 
@@ -148,19 +183,40 @@ class SigaCorrespondenceResolver
         return $id;
     }
 
+    /**
+     * Con marca resuelta pero sin modelo utilizable (vacío, "S/M" o aún sin
+     * correspondencia) el activo apunta al modelo genérico de su marca para
+     * no perder la marca, que en GAPTI solo se guarda a través del modelo.
+     * Un modelo no encontrado igual queda como pendiente.
+     */
     public function resolverModelo(?int $idMarca, ?string $modeloSiga, string $codigoSigaActivo): ?int
     {
-        if ($idMarca === null || blank($modeloSiga)) {
+        if ($idMarca === null) {
             return null;
+        }
+
+        if ($this->esSinDato($modeloSiga)) {
+            return $this->modeloGenerico($idMarca);
         }
 
         $id = $this->modeloByMarcaYNombre[$idMarca . '|' . self::normalizar($modeloSiga)]
             ?? $this->alias('MODELO', $modeloSiga, (string) $idMarca);
         if ($id === null) {
             $this->registrarPendiente('MODELO', $modeloSiga, (string) $idMarca, $codigoSigaActivo);
+
+            return $this->modeloGenerico($idMarca);
         }
 
         return $id;
+    }
+
+    private function modeloGenerico(int $idMarca): int
+    {
+        // Sin categoría: la del activo es la que manda (Activo::categoriaEfectiva).
+        return $this->modeloGenericoByMarca[$idMarca] ??= Modelo::firstOrCreate(
+            ['id_marca' => $idMarca, 'nombre' => self::MODELO_GENERICO],
+            ['descripcion' => 'Modelo no informado en SIGA', 'estado' => 'ACTIVO'],
+        )->id_modelo;
     }
 
     public function resolverColaborador(?string $empleadoFinal, string $codigoSigaActivo): ?int
@@ -169,7 +225,7 @@ class SigaCorrespondenceResolver
             return null;
         }
 
-        $id = $this->colaboradorByDocumento[trim($empleadoFinal)]
+        $id = $this->colaboradorByDocumento[self::claveDocumento($empleadoFinal)]
             ?? $this->alias('COLABORADOR', trim($empleadoFinal));
         if ($id === null) {
             $this->registrarPendiente('COLABORADOR', trim($empleadoFinal), null, $codigoSigaActivo);

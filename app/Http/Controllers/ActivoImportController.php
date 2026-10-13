@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -247,7 +248,8 @@ class ActivoImportController extends Controller
         $sheet->getStyle("A{$fila}:B{$fila}")->getFont()->setBold(true);
         $fila += 1;
         foreach (Colaborador::where('estado', 'ACTIVO')->orderBy('per_apepat')->orderBy('per_nombre')->get() as $c) {
-            $sheet->setCellValue("A{$fila}", $c->nro_documento);
+            // Como texto: si Excel lo toma como número, el DNI pierde sus ceros a la izquierda.
+            $sheet->setCellValueExplicit("A{$fila}", $c->nro_documento, DataType::TYPE_STRING);
             $sheet->setCellValue("B{$fila}", $c->nombre_completo);
             $fila += 1;
         }
@@ -409,7 +411,10 @@ class ActivoImportController extends Controller
         }
         $modelo = $modelos->first();
 
-        $responsable = Colaborador::where('nro_documento', $d['RESPONSABLE_DNI'])->where('estado', 'ACTIVO')->first();
+        // Excel convierte el DNI en número y le quita los ceros a la izquierda ("00515158" → 515158).
+        $dni = trim((string) $d['RESPONSABLE_DNI']);
+        $documentos = ctype_digit($dni) && strlen($dni) < 8 ? [$dni, str_pad($dni, 8, '0', STR_PAD_LEFT)] : [$dni];
+        $responsable = Colaborador::whereIn('nro_documento', $documentos)->where('estado', 'ACTIVO')->first();
         if (! $responsable) {
             return [null, "No se encontró un colaborador activo con DNI '{$d['RESPONSABLE_DNI']}'."];
         }
