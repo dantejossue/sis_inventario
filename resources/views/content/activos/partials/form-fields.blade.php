@@ -317,7 +317,8 @@
     {{-- Card 3: Ficha Técnica TI — solo visible si la categoría del modelo la requiere.
      El JS (activos-form.js) muestra/oculta esta card según el modelo elegido. --}}
     @php $tec = $activo?->activoTecnico; @endphp
-    <div class="card mb-4 rounded-4" id="ficha-tecnica-wrap">
+    <div class="card mb-4 rounded-4" id="ficha-tecnica-wrap"
+      data-requiere-activo="{{ $activo?->requiereFichaTecnica() ? 1 : 0 }}">
       <div class="card-header border-bottom py-4 bg-label-primary rounded-top-4">
         <h6 class="mb-0 fw-bold d-flex align-items-center"><i class="bx bx-chip me-2 text-primary"></i>Ficha Técnica
           TI

@@ -116,7 +116,24 @@ $(function () {
     // ── Ficha Técnica TI (solo categorías que la requieren) ───────────────────
     const $ficha = $('#info-ficha-tecnica');
     const t = activo.tecnico;
-    if (activo.requiere_ficha && t) {
+    if (activo.requiere_ficha && !activo.tecnico_completo) {
+      // La categoría exige ficha pero no hay especificaciones: se avisa y se
+      // ofrece completarla en el formulario de edición.
+      const eo = t?.estado_operativo ? t.estado_operativo.replace(/_/g, ' ') : null;
+      const urlCompletar = window.routes.edit.replace('{id}', activo.id_activo) + '#ficha-tecnica-wrap';
+      $ficha
+        .html(
+          '<hr class="my-1"><div class="col-12"><p class="text-muted small mb-2 text-uppercase fw-semibold">' +
+            '<i class="bx bx-chip me-1"></i> Ficha Técnica TI</p></div>' +
+            '<div class="col-12"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2">' +
+            '<p class="text-muted small mb-0 fst-italic">Sin especificaciones técnicas registradas.' +
+            (eo ? ` Estado operativo: <span class="fw-semibold fst-normal">${eo}</span>.` : '') +
+            '</p>' +
+            `<a href="${urlCompletar}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit me-1"></i>Completar ficha técnica</a>` +
+            '</div></div>'
+        )
+        .removeClass('d-none');
+    } else if (activo.requiere_ficha && t) {
       const fila = (label, val) =>
         val
           ? `<div class="col-6"><p class="text-muted small mb-0">${label}</p><p class="fw-semibold mb-0">${val}</p></div>`

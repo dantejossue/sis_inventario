@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activo;
-use App\Models\ActivoTecnico;
 use App\Models\AuditoriaCambio;
 use App\Models\BajaActivo;
 use App\Models\DocumentoAdjunto;
@@ -281,15 +280,7 @@ class BajaActivoController extends Controller
     private function situarActivo(Activo $activo, string $situacion): void
     {
         $activo->update(['situacion_actual' => $situacion]);
-
-        $estadoOperativo = match ($situacion) {
-            'OBSERVADO'    => 'PENDIENTE_BAJA',
-            'DADO_DE_BAJA' => 'DADO_DE_BAJA',
-            default        => 'OPERATIVO',
-        };
-
-        ActivoTecnico::where('id_activo', $activo->id_activo)
-            ->update(['estado_operativo' => $estadoOperativo]);
+        $activo->sincronizarEstadoOperativo();
     }
 
     /** Guarda un documento de sustento en el disco privado local. */

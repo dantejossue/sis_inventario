@@ -147,6 +147,51 @@ class Activo extends Model
         return $this->belongsTo(CategoriaActivo::class, 'id_categoria', 'id_categoria');
     }
 
+    /**
+     * Categoría que manda para el activo: la propia (la asigna SIGA aunque no
+     * haya modelo) y, solo si no tiene, la de su modelo.
+     */
+    public function categoriaEfectiva(): ?CategoriaActivo
+    {
+        return $this->categoria ?? $this->modelo?->categoriaActivo;
+    }
+
+    public function requiereFichaTecnica(): bool
+    {
+        return (bool) $this->categoriaEfectiva()?->requiere_ficha_tecnica;
+    }
+
+    /**
+     * Crea la ficha técnica vacía si la categoría la requiere y aún no existe.
+     * Idempotente: una ficha existente (manual u OCS) nunca se modifica.
+     * $valoresIniciales solo se usan al crearla.
+     */
+    public function asegurarFichaTecnica(array $valoresIniciales = []): ?ActivoTecnico
+    {
+        if (! $this->requiereFichaTecnica()) {
+            return ActivoTecnico::where('id_activo', $this->id_activo)->first();
+        }
+
+        $ficha = ActivoTecnico::firstOrCreate(
+            ['id_activo' => $this->id_activo],
+            $valoresIniciales + ['estado_operativo' => ActivoTecnico::estadoOperativoPara($this->situacion_actual)],
+        );
+
+        $this->setRelation('activoTecnico', $ficha);
+
+        return $ficha;
+    }
+
+    /**
+     * Alinea activo_tecnico.estado_operativo con la situación actual. Crea la
+     * ficha si la categoría la requiere y falta, para que el cambio no se pierda.
+     */
+    public function sincronizarEstadoOperativo(): void
+    {
+        $this->asegurarFichaTecnica()
+            ?->update(['estado_operativo' => ActivoTecnico::estadoOperativoPara($this->situacion_actual)]);
+    }
+
     /** Participaciones del activo en movimientos (detalle por activo). */
     public function detallesMovimiento()
     {

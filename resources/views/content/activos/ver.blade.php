@@ -84,6 +84,9 @@
   $dependencia = $responsable?->sedeDependencia?->dependencia?->nombre_dependencia;
   $sedeResp = $responsable?->sedeDependencia?->sede?->nombre_sede;
   $tec = $activo->activoTecnico;
+  $tecCompleto = (bool) $tec?->tieneEspecificaciones();
+  // Una ficha con datos se muestra siempre, aunque la categoría ya no la requiera.
+  $mostrarFichaTecnica = $tecCompleto || $activo->requiereFichaTecnica();
   $documentos = $activo->documentos->sortByDesc('creado_en')->values();
 
   $historialCondicion = $activo->historialCondicion->sortByDesc('creado_en')->values();
@@ -374,7 +377,7 @@
           </button>
         </li>
 
-        @if ($tec)
+        @if ($mostrarFichaTecnica)
           <li class="nav-item">
             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-tecnico"
               role="tab">
@@ -631,10 +634,32 @@
         </div>
         <!-- / TAB GENERAL -->
 
-        @if ($tec)
+        @if ($mostrarFichaTecnica)
           <!-- TAB TÉCNICO -->
           <div class="tab-pane fade" id="tab-tecnico" role="tabpanel">
 
+            @if (! $tecCompleto)
+            <div class="text-center py-5">
+              <div class="rounded-5 p-4 d-inline-flex bg-label-secondary mb-3">
+                <i class="bx bx-chip" style="font-size: 2.5rem;"></i>
+              </div>
+              <h5 class="mb-1">Sin especificaciones técnicas registradas</h5>
+              <p class="text-muted mb-3">
+                La categoría de este activo requiere ficha técnica TI.
+                @if ($tec)
+                  Estado operativo:
+                  <span
+                    class="badge bg-label-{{ $tec->estado_operativo === 'OPERATIVO' ? 'success' : ($tec->estado_operativo === 'DADO_DE_BAJA' ? 'secondary' : 'warning') }}">
+                    {{ $tipoLegible($tec->estado_operativo) }}
+                  </span>
+                @endif
+              </p>
+              <a href="{{ route('activos.edit', $activo->id_activo) }}#ficha-tecnica-wrap" class="btn btn-primary">
+                <i class="bx bx-edit me-1"></i>
+                Completar ficha técnica
+              </a>
+            </div>
+            @else
             <div class="row g-4">
 
               <div class="col-lg-8">
@@ -724,6 +749,7 @@
               @endif
 
             </div>
+            @endif
 
           </div>
           <!-- / TAB TÉCNICO -->

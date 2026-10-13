@@ -9,13 +9,15 @@ $(function () {
     placeholder: 'Seleccionar...'
   });
 
-  // Ficha Técnica TI: visible solo si la categoría del modelo elegido la requiere
-  // (el <option> trae data-ficha="1|0", calculado en el servidor).
+  // Ficha Técnica TI: visible si la categoría del modelo elegido la requiere
+  // (el <option> trae data-ficha="1|0", calculado en el servidor). Sin modelo
+  // elegido (activos S/M de SIGA) manda la categoría actual del activo.
   const $modelo = $('#id_modelo');
   const $ficha = $('#ficha-tecnica-wrap');
 
   function toggleFichaTecnica() {
-    const requiere = $modelo.find('option:selected').data('ficha') == 1;
+    const $opt = $modelo.find('option:selected');
+    const requiere = $opt.val() ? $opt.data('ficha') == 1 : $ficha.data('requiere-activo') == 1;
     $ficha.toggleClass('d-none', !requiere);
   }
 

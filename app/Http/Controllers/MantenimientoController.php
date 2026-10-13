@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activo;
-use App\Models\ActivoTecnico;
 use App\Models\AuditoriaCambio;
 use App\Models\Colaborador;
 use App\Models\DocumentoAdjunto;
@@ -453,20 +452,12 @@ class MantenimientoController extends Controller
 
     /**
      * Actualiza la situación del activo y sincroniza el estado operativo de su
-     * ficha técnica (si tiene).
+     * ficha técnica (la crea si la categoría la requiere y falta).
      */
     private function situarActivo(Activo $activo, string $situacion): void
     {
         $activo->update(['situacion_actual' => $situacion]);
-
-        $estadoOperativo = match (true) {
-            in_array($situacion, ['EN_MANTENIMIENTO', 'EN_PROVEEDOR'], true) => 'EN_MANTENIMIENTO',
-            $situacion === 'OBSERVADO' => 'PENDIENTE_BAJA',
-            default                    => 'OPERATIVO',
-        };
-
-        ActivoTecnico::where('id_activo', $activo->id_activo)
-            ->update(['estado_operativo' => $estadoOperativo]);
+        $activo->sincronizarEstadoOperativo();
     }
 
     private function legible(string $valor): string
