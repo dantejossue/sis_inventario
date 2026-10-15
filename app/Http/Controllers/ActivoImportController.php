@@ -410,6 +410,11 @@ class ActivoImportController extends Controller
             return [null, "MARCA/MODELO '{$d['MARCA']} / {$d['MODELO']}' es ambiguo ({$modelos->count()} coincidencias en el catálogo)."];
         }
         $modelo = $modelos->first();
+        // Modelos sin categoría (líneas mixtas, kits, "SIN MODELO"): la plantilla no
+        // trae categoría, así que el activo quedaría sin clasificar.
+        if ($modelo->id_categoria === null) {
+            return [null, "El modelo '{$d['MARCA']} / {$d['MODELO']}' no tiene categoría (sirve para varios tipos de equipo); regístralo desde el formulario de activos."];
+        }
 
         // Excel convierte el DNI en número y le quita los ceros a la izquierda ("00515158" → 515158).
         $dni = trim((string) $d['RESPONSABLE_DNI']);

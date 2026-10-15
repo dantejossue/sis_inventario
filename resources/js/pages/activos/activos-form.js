@@ -15,13 +15,33 @@ $(function () {
   const $modelo = $('#id_modelo');
   const $ficha = $('#ficha-tecnica-wrap');
 
+  // Modelo sin categoría propia (línea mixta, kit, "SIN MODELO"): la categoría
+  // se elige en el activo y es la que decide la ficha técnica.
+  const $categoria = $('#id_categoria');
+  const $categoriaWrap = $('#categoria-activo-wrap');
+  const modeloSinCategoria = () => {
+    const $opt = $modelo.find('option:selected');
+    return Boolean($opt.val()) && !$opt.data('id-categoria');
+  };
+
   function toggleFichaTecnica() {
     const $opt = $modelo.find('option:selected');
-    const requiere = $opt.val() ? $opt.data('ficha') == 1 : $ficha.data('requiere-activo') == 1;
+    const sinCategoria = modeloSinCategoria();
+    $categoriaWrap.toggleClass('d-none', !sinCategoria);
+
+    let requiere;
+    if (!$opt.val()) {
+      requiere = $ficha.data('requiere-activo') == 1;
+    } else if (sinCategoria) {
+      requiere = $categoria.find('option:selected').data('ficha') == 1;
+    } else {
+      requiere = $opt.data('ficha') == 1;
+    }
     $ficha.toggleClass('d-none', !requiere);
   }
 
   $modelo.on('change', toggleFichaTecnica);
+  $categoria.on('change', toggleFichaTecnica);
   toggleFichaTecnica(); // estado inicial (modo editar / validación fallida)
 
   // ── Resumen del activo en vivo ────────────────────────────────────────────
@@ -34,7 +54,8 @@ $(function () {
     const opt = $modelo.find('option:selected');
     const marca = opt.data('marca') || '';
     const modelo = opt.data('modelo') || '';
-    const categoria = opt.data('categoria') || '—';
+    const categoria = opt.data('categoria')
+      || (modeloSinCategoria() && $categoria.val() ? $categoria.find('option:selected').text().trim() : '—');
     const icono = opt.data('icono') || 'bx-box';
 
     const codigo = ($('#codigo_patrimonial').val() || $('#codigo_interno').val() || '').trim().toUpperCase() || '—';
@@ -59,7 +80,7 @@ $(function () {
     if (ico) ico.className = 'bx ' + icono + ' fs-4';
   }
 
-  $('#id_modelo, #condicion_actual, #id_responsable_actual').on('change', actualizarResumen);
+  $('#id_modelo, #id_categoria, #condicion_actual, #id_responsable_actual').on('change', actualizarResumen);
   $('#codigo_interno, #codigo_patrimonial').on('input', actualizarResumen);
   actualizarResumen();
 

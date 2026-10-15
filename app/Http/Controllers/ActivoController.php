@@ -77,6 +77,11 @@ class ActivoController extends Controller
                     'id_categoria'     => $m->id_categoria,
                     'requiere_ficha'   => (bool) ($m->categoriaActivo?->requiere_ficha_tecnica),
                 ]),
+            // Para modelos sin categoría (líneas mixtas, kits, "SIN MODELO"):
+            // la categoría se elige en el activo.
+            'categorias' => CategoriaActivo::where('estado', 'ACTIVO')
+                ->orderBy('nombre')
+                ->get(['id_categoria', 'nombre', 'requiere_ficha_tecnica']),
             // Condición/situación son ENUM directos (brief OTI): se ofrecen como
             // pares código→etiqueta, no como catálogo en BD.
             'condiciones' => Activo::CONDICION_LABELS,
@@ -100,10 +105,11 @@ class ActivoController extends Controller
             'condiciones' => $condiciones,
             'situaciones' => $situaciones,
             'colaboradores' => $colaboradores,
-            'ubicaciones' => $ubicaciones
+            'ubicaciones' => $ubicaciones,
+            'categorias' => $categorias,
         ] = $this->catalogos();
 
-        return view('content.activos.create', compact('modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones') + ['activo' => null]);
+        return view('content.activos.create', compact('modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias') + ['activo' => null]);
     }
 
     public function edit(int $id)
@@ -115,10 +121,11 @@ class ActivoController extends Controller
             'condiciones' => $condiciones,
             'situaciones' => $situaciones,
             'colaboradores' => $colaboradores,
-            'ubicaciones' => $ubicaciones
+            'ubicaciones' => $ubicaciones,
+            'categorias' => $categorias,
         ] = $this->catalogos();
 
-        return view('content.activos.edit', compact('activo', 'modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones'));
+        return view('content.activos.edit', compact('activo', 'modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias'));
     }
 
     /**
@@ -356,6 +363,7 @@ class ActivoController extends Controller
         ]);
 
         $modelo = Modelo::findOrFail($request->id_modelo);
+        $idCategoria = $this->categoriaDelActivo($modelo, $request);
 
         // La situación es derivada del ciclo de vida: si nace con responsable
         // queda EN_USO; si no, DISPONIBLE (listo para prestar/transferir luego).
@@ -363,7 +371,7 @@ class ActivoController extends Controller
 
         $activo = Activo::create([
             'id_modelo'             => $request->id_modelo,
-            'id_categoria'          => $modelo->id_categoria,
+            'id_categoria'          => $idCategoria,
             'condicion_actual'      => $request->condicion_actual,
             'situacion_actual'      => $situacionInicial,
             'id_responsable_actual' => $request->id_responsable_actual ?: null,
@@ -386,7 +394,7 @@ class ActivoController extends Controller
             'creado_por'            => Auth::id(),
         ] + $this->datosPatrimoniales($request));
 
-        $this->guardarFichaTecnica($activo, $modelo, $request);
+        $this->guardarFichaTecnica($activo, $idCategoria, $request);
         $this->guardarDocumentos($activo, $request);
 
         AuditoriaCambio::registrar('ACTIVO', $activo->id_activo, 'CREAR', null, [
@@ -440,6 +448,7 @@ class ActivoController extends Controller
         ]);
 
         $modelo = Modelo::findOrFail($request->id_modelo);
+        $idCategoria = $this->categoriaDelActivo($modelo, $request);
 
         // Motivo obligatorio solo si cambia la condición física (alimenta el historial).
         $condicionCambia = $request->condicion_actual !== $activo->condicion_actual;
@@ -465,7 +474,7 @@ class ActivoController extends Controller
 
         $activo->update([
             'id_modelo'             => $request->id_modelo,
-            'id_categoria'          => $modelo->id_categoria,
+            'id_categoria'          => $idCategoria,
             'condicion_actual'      => $request->condicion_actual,
             // La situación NO se edita aquí: la gestionan los movimientos.
             'id_responsable_actual' => $request->id_responsable_actual ?: null,
@@ -485,7 +494,7 @@ class ActivoController extends Controller
             'actualizado_por'       => Auth::id(),
         ] + $this->datosPatrimoniales($request));
 
-        $this->guardarFichaTecnica($activo, $modelo, $request);
+        $this->guardarFichaTecnica($activo, $idCategoria, $request);
         $this->guardarDocumentos($activo, $request);
 
         $despues = $activo->only(['id_ubicacion_actual', 'id_responsable_actual', 'condicion_actual']);
@@ -572,13 +581,31 @@ class ActivoController extends Controller
     }
 
     /**
-     * Crea/actualiza la ficha técnica si la categoría del modelo la requiere; si
+     * La categoría del modelo manda; si el modelo no tiene (línea mixta, kit o
+     * "SIN MODELO"), se exige la categoría elegida en el formulario.
+     */
+    private function categoriaDelActivo(Modelo $modelo, Request $request): int
+    {
+        if ($modelo->id_categoria !== null) {
+            return $modelo->id_categoria;
+        }
+
+        $request->validate(
+            ['id_categoria' => 'required|integer|exists:categoria_activo,id_categoria'],
+            ['id_categoria.required' => 'El modelo elegido no tiene categoría: selecciona la categoría del activo.'],
+        );
+
+        return (int) $request->id_categoria;
+    }
+
+    /**
+     * Crea/actualiza la ficha técnica si la categoría del activo la requiere; si
      * la categoría NO la requiere (p. ej. cambió a una no tecnológica), elimina
      * la ficha existente para mantener coherencia.
      */
-    private function guardarFichaTecnica(Activo $activo, Modelo $modelo, Request $request): void
+    private function guardarFichaTecnica(Activo $activo, int $idCategoria, Request $request): void
     {
-        $requiere = (bool) CategoriaActivo::where('id_categoria', $modelo->id_categoria)
+        $requiere = (bool) CategoriaActivo::where('id_categoria', $idCategoria)
             ->value('requiere_ficha_tecnica');
 
         if (! $requiere) {

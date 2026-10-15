@@ -63,6 +63,7 @@
                   <option value="{{ $m['id_modelo'] }}" data-ficha="{{ $m['requiere_ficha'] ? 1 : 0 }}"
                     data-marca="{{ $m['marca_nombre'] }}" data-modelo="{{ $m['nombre'] }}"
                     data-categoria="{{ $m['categoria_nombre'] }}" data-icono="{{ $m['categoria_icono'] }}"
+                    data-id-categoria="{{ $m['id_categoria'] }}"
                     {{ old('id_modelo', $activo?->id_modelo) == $m['id_modelo'] ? 'selected' : '' }}>
                     {{ $m['marca_nombre'] }} — {{ $m['nombre'] }}
                     @if ($m['categoria_nombre'])
@@ -73,6 +74,28 @@
               </select>
               <label>Modelo <span class="text-danger">*</span></label>
               @error('id_modelo')
+                <div class="invalid-feedback">{{ $message }}</div>
+              @enderror
+            </div>
+          </div>
+
+          {{-- Solo para modelos sin categoría (líneas mixtas, kits, "SIN MODELO"):
+           la categoría la define el activo. El JS lo muestra/oculta según el modelo. --}}
+          <div class="col-md-12 d-none" id="categoria-activo-wrap">
+            <div class="form-floating form-floating-outline">
+              <select class="form-select @error('id_categoria') is-invalid @enderror" id="id_categoria"
+                name="id_categoria">
+                <option value="">Seleccionar categoría...</option>
+                @foreach ($categorias as $c)
+                  <option value="{{ $c->id_categoria }}" data-ficha="{{ $c->requiere_ficha_tecnica ? 1 : 0 }}"
+                    {{ old('id_categoria', $activo?->id_categoria) == $c->id_categoria ? 'selected' : '' }}>
+                    {{ $c->nombre }}
+                  </option>
+                @endforeach
+              </select>
+              <label>Categoría del activo <span class="text-danger">*</span></label>
+              <div class="form-text">El modelo elegido no tiene categoría propia; indica qué tipo de equipo es.</div>
+              @error('id_categoria')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror
             </div>
