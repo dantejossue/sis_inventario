@@ -32,8 +32,6 @@ class SigaSyncService
             p.OBSERVACIONES AS observaciones,
 
             CASE CONCAT(p.GRUPO_BIEN, '-', p.FAMILIA_BIEN)
-                WHEN '14-0003' THEN 'Software/Licencia'
-                WHEN '14-0004' THEN 'Software/Licencia'
                 WHEN '74-0500' THEN 'Laptop'
                 WHEN '74-9950' THEN 'CPU'
                 WHEN '74-9956' THEN 'CPU'
@@ -191,7 +189,6 @@ class SigaSyncService
 
         WHERE
             (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '08')
-         OR (p.GRUPO_BIEN = '14' AND p.CLASE_BIEN = '04')
          OR (p.GRUPO_BIEN = '95' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN <> '8174')
          OR (p.GRUPO_BIEN = '46' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN IN ('0050','5215','8659','6076','1341'))
          OR (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '22' AND (
