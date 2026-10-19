@@ -2,9 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Services\Siga\SigaSyncService;
+use App\Services\Siga\SigaSyncRunner;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class SigaSyncCommand extends Command
@@ -13,28 +12,12 @@ class SigaSyncCommand extends Command
 
     protected $description = 'Sincroniza activos TI desde SIGA (solo lectura) hacia GAPTI y concilia diferencias con el estado actual';
 
-    public function handle(SigaSyncService $service): int
+    public function handle(SigaSyncRunner $runner): int
     {
         $this->info('Iniciando sincronización con SIGA...');
 
-        $idLog = DB::table('siga_sync_logs')->insertGetId([
-            'iniciado_en' => now(),
-            'estado' => 'EN_CURSO',
-        ]);
-
         try {
-            $resultado = $service->ejecutar();
-
-            DB::table('siga_sync_logs')->where('id_sync_log', $idLog)->update([
-                'finalizado_en' => now(),
-                'filas_leidas' => $resultado['filas_leidas'],
-                'activos_nuevos' => $resultado['activos_nuevos'],
-                'activos_actualizados' => $resultado['activos_actualizados'],
-                'activos_marcados_pendiente' => $resultado['activos_marcados_pendiente'],
-                'valores_pendientes_nuevos' => $resultado['valores_pendientes_nuevos'],
-                'filas_con_error' => $resultado['filas_con_error'],
-                'estado' => 'COMPLETADO',
-            ]);
+            $resultado = $runner->ejecutar();
 
             $this->table(['Métrica', 'Valor'], [
                 ['Filas leídas de SIGA', $resultado['filas_leidas']],
@@ -61,12 +44,6 @@ class SigaSyncCommand extends Command
 
             return self::SUCCESS;
         } catch (Throwable $e) {
-            DB::table('siga_sync_logs')->where('id_sync_log', $idLog)->update([
-                'finalizado_en' => now(),
-                'estado' => 'FALLIDO',
-                'error' => $e->getMessage(),
-            ]);
-
             $this->error('La sincronización falló: ' . $e->getMessage());
 
             report($e);

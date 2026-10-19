@@ -226,4 +226,94 @@ $(function () {
       boton: 'Sí, reabrir'
     });
   });
+  // ─── Sincronizar ahora ─────────────────────────────────────────────────────
+  // La sincronización corre en la cola (tarda minutos): se encola y se consulta
+  // su estado cada pocos segundos hasta que termina.
+  const $panel = $('#sigaSyncPanel');
+  const $btnSync = $('#btnSincronizarSiga');
+  const SYNC_ESTADOS = {
+    EN_COLA: { badge: 'warning', texto: 'En cola' },
+    EN_CURSO: { badge: 'info', texto: 'En curso' },
+    COMPLETADO: { badge: 'success', texto: 'Completado' },
+    FALLIDO: { badge: 'danger', texto: 'Fallido' }
+  };
+  let syncTimer = null;
+  let syncSeguido = null; // id del log en curso que esta página está siguiendo
+
+  function pintarSync(enCurso, sync) {
+    $btnSync.prop('disabled', enCurso);
+    $btnSync.find('i').toggleClass('bx-spin', enCurso);
+    $btnSync.find('.js-sync-texto').text(enCurso ? 'Sincronizando…' : 'Sincronizar ahora');
+    if (!sync) return;
+
+    const est = SYNC_ESTADOS[sync.estado] ?? { badge: 'secondary', texto: sync.estado };
+    $panel.find('.js-sync-fecha').text(sync.iniciado_en);
+    $panel
+      .find('.js-sync-badge')
+      .removeClass('d-none')
+      .attr('class', `badge ms-1 js-sync-badge bg-label-${est.badge}`)
+      .text(sync.origen === 'MANUAL' ? `${est.texto} · manual` : est.texto);
+
+    let detalle = '';
+    if (sync.estado === 'EN_COLA') {
+      detalle = 'Esperando al procesador de tareas (php artisan queue:work).';
+    } else if (sync.estado === 'COMPLETADO') {
+      detalle = `${sync.filas_leidas} leídos · ${sync.activos_nuevos} nuevos · ${sync.activos_actualizados} actualizados · ${sync.valores_pendientes_nuevos} pendientes nuevos`;
+    } else if (sync.estado === 'FALLIDO') {
+      detalle = sync.error ?? '';
+    }
+    $panel.find('.js-sync-detalle').text(detalle);
+  }
+
+  function consultarSync() {
+    $.get(window.routes.syncEstado).done(res => {
+      pintarSync(res.en_curso, res.sync);
+
+      if (res.en_curso) {
+        // Corrida lanzada antes de abrir la página (u otra pestaña/usuario): se adopta para avisar al terminar.
+        if (syncSeguido === null && res.sync) syncSeguido = res.sync.id;
+        syncTimer = setTimeout(consultarSync, 5000);
+        return;
+      }
+      // Terminó la corrida seguida: avisar y recargar para ver los pendientes nuevos.
+      if (syncSeguido !== null && res.sync?.id === syncSeguido) {
+        syncSeguido = null;
+        if (res.sync.estado === 'COMPLETADO') {
+          toastYRecargar('Sincronización completada.');
+        } else {
+          Swal.fire({ icon: 'error', title: 'La sincronización falló', text: res.sync.error ?? '' });
+        }
+      }
+    });
+  }
+
+  $btnSync.on('click', function () {
+    Swal.fire({
+      title: '¿Sincronizar con SIGA ahora?',
+      html: 'Se leerán todos los activos de SIGA y se conciliarán con GAPTI. Tarda unos minutos; puedes seguir usando el sistema.',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#696cff',
+      cancelButtonColor: '#8592a3',
+      confirmButtonText: 'Sí, sincronizar',
+      cancelButtonText: 'Cancelar'
+    }).then(result => {
+      if (!result.isConfirmed) return;
+
+      $btnSync.prop('disabled', true);
+      $.post(window.routes.syncEjecutar)
+        .done(res => {
+          syncSeguido = res.sync.id;
+          pintarSync(true, res.sync);
+          clearTimeout(syncTimer);
+          syncTimer = setTimeout(consultarSync, 3000);
+        })
+        .fail(xhr => {
+          errorGenerico(xhr, 'No se pudo iniciar la sincronización.');
+          consultarSync();
+        });
+    });
+  });
+
+  consultarSync();
 });

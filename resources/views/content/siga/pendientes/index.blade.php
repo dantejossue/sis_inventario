@@ -32,16 +32,16 @@
         aplica a los activos en la próxima corrida de <code>siga:sync</code>.
       </p>
     </div>
-    <div class="text-end small">
-      @if ($ultimaSync)
+    <div class="text-end small" id="sigaSyncPanel">
+      <div class="mb-2">
         <span class="text-muted">Última sincronización:</span>
-        <span class="fw-semibold">{{ \Illuminate\Support\Carbon::parse($ultimaSync->iniciado_en)->format('d/m/Y H:i') }}</span>
-        <span class="badge bg-label-{{ ['COMPLETADO' => 'success', 'FALLIDO' => 'danger'][$ultimaSync->estado] ?? 'info' }} ms-1">
-          {{ ucfirst(strtolower(str_replace('_', ' ', $ultimaSync->estado))) }}
-        </span>
-      @else
-        <span class="text-muted">Aún no se ha ejecutado ninguna sincronización.</span>
-      @endif
+        <span class="fw-semibold js-sync-fecha">{{ $ultimaSync ? \Illuminate\Support\Carbon::parse($ultimaSync->iniciado_en)->format('d/m/Y H:i') : '—' }}</span>
+        <span class="badge ms-1 js-sync-badge {{ $ultimaSync ? '' : 'd-none' }}"></span>
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" id="btnSincronizarSiga">
+        <i class="bx bx-sync me-1"></i><span class="js-sync-texto">Sincronizar ahora</span>
+      </button>
+      <div class="text-muted mt-2 js-sync-detalle"></div>
     </div>
   </div>
 
@@ -383,6 +383,8 @@
       crear: '{{ route('siga.pendientes.crear', '__ID__') }}',
       ignorar: '{{ route('siga.pendientes.ignorar', '__ID__') }}',
       reabrir: '{{ route('siga.pendientes.reabrir', '__ID__') }}',
+      syncEjecutar: '{{ route('siga.sync.ejecutar') }}',
+      syncEstado: '{{ route('siga.sync.estado') }}',
     };
   </script>
   @vite(['resources/js/vendors/index.js', 'resources/js/pages/siga/pendientes.js'])
