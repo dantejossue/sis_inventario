@@ -7,24 +7,35 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Throwable;
 
 /**
- * Botón "Sincronizar ahora" de la pantalla de pendientes SIGA: encola la
- * sincronización y expone su estado para que la página lo consulte.
+ * Botón "Sincronizar ahora" de la pantalla de pendientes SIGA: corre la
+ * conciliación sobre la tabla espejo en la misma petición (tarda segundos).
  */
 class SigaSyncController extends Controller
 {
     public function ejecutar(SigaSyncRunner $runner): JsonResponse
     {
-        if (SigaSyncRunner::enCurso()) {
-            return response()->json(['message' => 'Ya hay una sincronización con SIGA en cola o en curso.'], 409);
+        // Margen para una corrida con muchos cambios (p. ej. la primera carga);
+        // si el usuario cierra la página, la corrida termina igual.
+        set_time_limit(600);
+        ignore_user_abort(true);
+
+        try {
+            $log = $runner->ejecutar(Auth::id());
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'La sincronización falló: ' . $e->getMessage()], 500);
         }
 
-        $idLog = $runner->encolar(Auth::id());
-
         return response()->json([
-            'message' => 'Sincronización encolada.',
-            'sync' => $this->presentar(DB::table('siga_sync_logs')->where('id_sync_log', $idLog)->first()),
+            'message' => 'Sincronización completada.',
+            'sync' => $this->presentar($log),
         ]);
     }
 

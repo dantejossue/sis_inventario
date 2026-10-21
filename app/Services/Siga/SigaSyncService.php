@@ -3,202 +3,34 @@
 namespace App\Services\Siga;
 
 use App\Models\Activo;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
 /**
- * Orquesta una corrida de sincronización SIGA -> GAPTI:
+ * Orquesta una corrida de sincronización SIGA -> GAPTI (paso 2 de la
+ * integración; el paso 1 es siga:extraer):
  *
- *  1. Lee el query consolidado contra la conexión 'siga' (solo lectura).
- *  2. Por cada fila, resuelve categoría/marca/modelo/colaborador/ubicación
- *     contra las tablas de correspondencia (SigaCorrespondenceResolver).
+ *  1. Lee la tabla espejo siga_patrimonio_ti (MySQL); nunca consulta SIGA.
+ *  2. Interpreta cada fila con las reglas de GAPTI (SigaReglas) y resuelve
+ *     categoría/marca/modelo/colaborador/ubicación contra las tablas de
+ *     correspondencia (SigaCorrespondenceResolver).
  *  3. Si el codigo_siga ya existe en `activo`, reconcilia en 3 vías contra
  *     el snapshot guardado en la última corrida; si no existe, lo crea.
  *
- * Nunca escribe en SIGA. Nunca bloquea la corrida completa por una fila con
- * datos faltantes: esa fila se guarda igual, con lo que se pudo resolver, y
- * las dimensiones sin resolver quedan como pendientes para revisión manual.
+ * Procesa por bloques: una transacción por bloque, con un savepoint por fila,
+ * y activos/snapshots del bloque precargados. Nunca bloquea la corrida
+ * completa por una fila con datos faltantes: esa fila se guarda igual, con lo
+ * que se pudo resolver, y las dimensiones sin resolver quedan como pendientes
+ * para revisión manual.
  */
 class SigaSyncService
 {
-    private const QUERY_CONSOLIDADO = <<<'SQL'
-        SELECT
-            p.CODIGO_ACTIVO AS codigo_patrimonial,
-            CONCAT(p.SEC_EJEC, '-', p.TIPO_MODALIDAD, '-', p.SECUENCIA) AS codigo_siga,
-            p.NRO_SERIE AS numero_serie,
-            p.CARACTERISTICAS AS descripcion,
-            p.OBSERVACIONES AS observaciones,
+    private const TABLA_ESPEJO = 'siga_patrimonio_ti';
 
-            CASE CONCAT(p.GRUPO_BIEN, '-', p.FAMILIA_BIEN)
-                WHEN '74-0500' THEN 'Laptop'
-                WHEN '74-9950' THEN 'CPU'
-                WHEN '74-9956' THEN 'CPU'
-                WHEN '74-0950' THEN 'CPU'
-                WHEN '74-7700' THEN 'Monitor'
-                WHEN '74-8037' THEN 'Monitor'
-                WHEN '74-7868' THEN 'All in One'
-                WHEN '95-5835' THEN 'Monitor'
-                WHEN '74-9500' THEN 'Teclado'
-                WHEN '74-9556' THEN 'Teclado'
-                WHEN '74-8224' THEN 'Mouse'
-                WHEN '74-9493' THEN 'Tableta'
-                WHEN '74-9200' THEN 'Servidor'
-                WHEN '74-3650' THEN 'Impresora'
-                WHEN '74-4100' THEN 'Impresora'
-                WHEN '74-4550' THEN 'Impresora'
-                WHEN '74-5000' THEN 'Impresora'
-                WHEN '74-3200' THEN 'Impresora'
-                WHEN '74-3875' THEN 'Impresora'
-                WHEN '74-2358' THEN 'Multifuncional/Fotocopiadora'
-                WHEN '74-2726' THEN 'Multifuncional/Fotocopiadora'
-                WHEN '74-2325' THEN 'Multifuncional/Fotocopiadora'
-                WHEN '74-0050' THEN 'Escáner'
-                WHEN '74-1850' THEN 'Almacenamiento'
-                WHEN '74-9481' THEN 'Almacenamiento'
-                WHEN '95-8117' THEN 'Red'
-                WHEN '95-7536' THEN 'Red'
-                WHEN '95-6742' THEN 'Red'
-                WHEN '95-7832' THEN 'Red'
-                WHEN '74-0029' THEN 'Balanceador de carga'
-                WHEN '74-9992' THEN 'Cámara web'
-                WHEN '74-5675' THEN 'Lector tarjetas/códigos'
-                WHEN '74-7095' THEN 'Lector tarjetas/códigos'
-                WHEN '74-6350' THEN 'Lector tarjetas/códigos'
-                WHEN '46-0050' THEN 'UPS/Protección de energía'
-                WHEN '46-5215' THEN 'UPS/Protección de energía'
-                WHEN '46-8659' THEN 'UPS/Protección de energía'
-                WHEN '46-6076' THEN 'UPS/Protección de energía'
-                WHEN '46-1341' THEN 'UPS/Protección de energía'
-                WHEN '95-6644' THEN 'Proyección/Pantallas'
-                WHEN '95-7834' THEN 'Proyección/Pantallas'
-                WHEN '74-6070' THEN 'Proyección/Pantallas'
-                WHEN '95-1561' THEN 'Telefonía'
-                WHEN '95-3465' THEN 'Telefonía'
-                WHEN '95-8287' THEN 'Telefonía'
-                WHEN '95-8325' THEN 'Telefonía'
-                WHEN '95-8363' THEN 'Telefonía'
-                WHEN '95-1474' THEN 'CCTV/Cámaras de seguridad'
-                WHEN '95-1467' THEN 'CCTV/Cámaras de seguridad'
-                WHEN '95-1470' THEN 'CCTV/Cámaras de seguridad'
-                WHEN '95-1599' THEN 'CCTV/Cámaras de seguridad'
-                WHEN '95-5491' THEN 'Audio'
-                WHEN '95-5529' THEN 'Audio'
-                WHEN '95-6039' THEN 'Audio'
-                WHEN '95-5340' THEN 'Audio'
-                WHEN '95-0163' THEN 'Audio'
-                WHEN '95-1335' THEN 'Audio'
-                WHEN '95-2846' THEN 'Audio'
-                WHEN '95-1070' THEN 'Audio'
-                WHEN '95-6058' THEN 'Audio'
-                WHEN '95-1864' THEN 'Audio'
-                WHEN '95-2166' THEN 'Audio'
-                WHEN '95-6549' THEN 'Audio'
-                WHEN '95-6637' THEN 'Audio'
-                WHEN '95-5472' THEN 'Audio'
-                WHEN '95-7003' THEN 'Audio'
-                WHEN '95-8586' THEN 'Televisor'
-                WHEN '95-8514' THEN 'Televisor'
-                WHEN '95-3337' THEN 'Radio'
-                WHEN '95-7044' THEN 'Radio'
-                WHEN '95-4528' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-7498' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-5554' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-4565' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-5845' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-7513' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-7449' THEN 'Video (grabadores/reproductores)'
-                WHEN '95-3186' THEN 'GPS'
-                WHEN '95-9081' THEN 'Transmisor HDMI'
-                WHEN '95-4615' THEN 'Impresión especial (3D/tarjetas)'
-                WHEN '95-4627' THEN 'Impresión especial (3D/tarjetas)'
-                WHEN '95-0503' THEN 'Antena'
-                WHEN '95-7814' THEN 'Biométrico'
-                WHEN '95-3384' THEN 'Videoconferencia'
-                WHEN '74-7123' THEN 'Lentes de realidad virtual'
-                WHEN '95-3077' THEN 'Certificación de cableado'
-                WHEN '95-0466' THEN 'Certificación de cableado'
-                ELSE 'Sin clasificar'
-            END AS categoria_ti,
-            p.GRUPO_BIEN,
-            p.CLASE_BIEN,
-            p.FAMILIA_BIEN,
-            p.ITEM_BIEN,
-
-            p.TIPO_MARCA,
-            p.MARCA,
-            mca.NOMBRE AS marca_siga,
-            p.MODELO AS modelo_siga,
-
-            CASE
-                WHEN p.ESTADO = 2 AND d.ESTADO_CONSERV_FIN IS NOT NULL THEN
-                    CASE d.ESTADO_CONSERV_FIN
-                        WHEN '1' THEN 'BUENO' WHEN '2' THEN 'REGULAR' WHEN '3' THEN 'MALO'
-                        WHEN '4' THEN 'MALO' WHEN '5' THEN 'NUEVO' WHEN '6' THEN 'MALO' WHEN '7' THEN 'MALO'
-                        ELSE NULL
-                    END
-                ELSE
-                    CASE p.ESTADO_CONSERV
-                        WHEN '1' THEN 'BUENO' WHEN '2' THEN 'REGULAR' WHEN '3' THEN 'MALO'
-                        WHEN '4' THEN 'MALO' WHEN '5' THEN 'NUEVO' WHEN '6' THEN 'MALO' WHEN '7' THEN 'MALO'
-                        ELSE NULL
-                    END
-            END AS condicion_actual,
-
-            CASE
-                WHEN p.ESTADO = 2 THEN 'DADO_DE_BAJA'
-                WHEN p.ESTADO = 1 AND p.ESTADO_ACTUAL = 'S' THEN 'EN_USO'
-                WHEN p.ESTADO = 1 AND p.ESTADO_ACTUAL = 'N' THEN 'DISPONIBLE'
-                ELSE 'DISPONIBLE'
-            END AS situacion_actual,
-
-            p.FECHA_COMPRA AS fecha_adquisicion,
-            p.VALOR_COMPRA AS valor_compra,
-            p.NRO_PECOSA AS numero_pecosa,
-            p.NRO_ORDEN AS numero_orden_compra,
-            prov.NOMBRE_PROV AS proveedor_nombre,
-            p.FECHA_GARANTIA AS garantia_inicio,
-            p.FECHA_GARANTIA_FIN AS garantia_fin,
-
-            p.EMPLEADO_FINAL,
-            p.TIPO_UBICAC,
-            p.COD_UBICAC,
-            ubi.UBICAC_FISICA AS ubicacion_siga,
-            p.SEDE,
-            p.pliego,
-
-            p.OBSERV_FISICO AS observaciones_tecnicas,
-            p.ANO_EJE,
-            p.CENTRO_COSTO,
-            cc.NOMBRE_DEPEND AS CENTRO_COSTO_DESC
-
-        FROM dbo.SIG_PATRIMONIO p
-        LEFT JOIN dbo.CATALOGO_BIEN_SERV cat
-            ON cat.SEC_EJEC = p.SEC_EJEC AND cat.TIPO_BIEN = p.TIPO_BIEN
-           AND cat.GRUPO_BIEN = p.GRUPO_BIEN AND cat.CLASE_BIEN = p.CLASE_BIEN
-           AND cat.FAMILIA_BIEN = p.FAMILIA_BIEN AND cat.ITEM_BIEN = p.ITEM_BIEN
-        LEFT JOIN dbo.MARCA mca ON mca.TIPO_MARCA = p.TIPO_MARCA AND mca.MARCA = p.MARCA
-        LEFT JOIN dbo.SIG_CONTRATISTAS prov ON prov.PROVEEDOR = p.PROVEEDOR
-        LEFT JOIN dbo.SIG_UBICAC_FISICA ubi ON ubi.TIPO_UBICAC = p.TIPO_UBICAC AND ubi.COD_UBICAC = p.COD_UBICAC
-        LEFT JOIN dbo.SIG_SEDES sed ON sed.sede = p.SEDE AND sed.pliego = p.pliego
-        LEFT JOIN dbo.SIG_CENTRO_COSTO cc ON cc.ANO_EJE = p.ANO_EJE AND cc.SEC_EJEC = p.SEC_EJEC AND cc.CENTRO_COSTO = p.CENTRO_COSTO
-        LEFT JOIN dbo.SIG_DET_MOVIM_PATRIMONIO d
-            ON d.SEC_EJEC = p.SEC_EJEC AND d.TIPO_MODALIDAD = p.TIPO_MODALIDAD
-           AND d.SECUENCIA = p.SECUENCIA AND d.NRO_MOV_BAJA = p.NRO_MOV_BAJA
-
-        WHERE
-            (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '08')
-         OR (p.GRUPO_BIEN = '95' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN <> '8174')
-         OR (p.GRUPO_BIEN = '46' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN IN ('0050','5215','8659','6076','1341'))
-         OR (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '22' AND (
-               cat.NOMBRE_ITEM LIKE '%MULTIFUNCIONAL%'
-            OR cat.NOMBRE_ITEM LIKE '%FOTOCOPIADORA%'
-            OR cat.NOMBRE_ITEM LIKE '%PANTALLA INTERACTIVA%'
-            OR cat.NOMBRE_ITEM LIKE '%PIZARRA DIGITAL%'
-            OR cat.NOMBRE_ITEM LIKE '%DUPLICADORA%'
-         ))
-        SQL;
+    private const FILAS_POR_BLOQUE = 500;
 
     /** Campos que GAPTI y SIGA pueden mover por separado => conciliación de 3 vías. */
     private const CAMPOS_CONCILIADOS = [
@@ -223,29 +55,30 @@ class SigaSyncService
         $this->resolver = $resolver ?? new SigaCorrespondenceResolver();
     }
 
+    /**
+     * @throws RuntimeException si la tabla espejo está vacía (nunca se corrió siga:extraer).
+     */
     public function ejecutar(): array
     {
+        // Se lee completa de una vez: si siga:extraer la reemplaza a mitad de
+        // la corrida, esta sigue trabajando sobre una sola copia coherente.
+        $filas = DB::table(self::TABLA_ESPEJO)->orderBy('codigo_siga')->get();
+
+        if ($filas->isEmpty()) {
+            throw new RuntimeException('La tabla espejo ' . self::TABLA_ESPEJO . ' está vacía; ejecuta primero php artisan siga:extraer.');
+        }
+
         $pendientesAntes = DB::table('siga_pendientes')->count();
 
-        DB::connection('siga')
-            ->table(DB::raw("({$this->queryTexto()}) AS x"))
-            ->orderBy('codigo_siga')
-            ->cursor()
-            ->each(function (object $fila): void {
-                $this->filasLeidas++;
+        foreach ($filas->chunk(self::FILAS_POR_BLOQUE) as $bloque) {
+            $this->procesarBloque($bloque);
+        }
 
-                // Una fila con datos inválidos (p. ej. sin código patrimonial) no
-                // debe tumbar la corrida completa: se loguea y se sigue.
-                try {
-                    DB::transaction(fn () => $this->procesarFila($fila));
-                } catch (Throwable $e) {
-                    $this->filasConError++;
-                    Log::warning('siga:sync — fila omitida por error: ' . $e->getMessage(), [
-                        'codigo_siga' => $fila->codigo_siga ?? null,
-                        'codigo_patrimonial' => $fila->codigo_patrimonial ?? null,
-                    ]);
-                }
-            });
+        // Los snapshots sin cambios no se reescriben; igual queda constancia de que se leyeron.
+        DB::update(
+            'UPDATE siga_asset_snapshots s JOIN ' . self::TABLA_ESPEJO . ' t ON t.codigo_siga = s.codigo_siga SET s.sincronizado_en = ?',
+            [now()],
+        );
 
         $pendientesDespues = DB::table('siga_pendientes')->count();
 
@@ -259,69 +92,118 @@ class SigaSyncService
         ];
     }
 
-    private function queryTexto(): string
+    private function procesarBloque(Collection $bloque): void
     {
-        return self::QUERY_CONSOLIDADO;
+        $activos = $this->precargarActivos($bloque);
+        $snapshots = DB::table('siga_asset_snapshots')
+            ->whereIn('id_activo', $activos->pluck('id_activo'))
+            ->get()
+            ->keyBy('id_activo');
+
+        DB::transaction(function () use ($bloque, $activos, $snapshots): void {
+            foreach ($bloque as $fila) {
+                $this->filasLeidas++;
+
+                // Una fila con datos inválidos (p. ej. sin código patrimonial) no
+                // debe tumbar el bloque: se deshace solo su savepoint, se loguea y se sigue.
+                try {
+                    DB::transaction(fn () => $this->procesarFila($fila, $activos, $snapshots));
+                } catch (Throwable $e) {
+                    $this->filasConError++;
+                    Log::warning('siga:sync — fila omitida por error: ' . $e->getMessage(), [
+                        'codigo_siga' => $fila->codigo_siga ?? null,
+                        'codigo_patrimonial' => $fila->codigo_activo ?? null,
+                    ]);
+                }
+            }
+        });
     }
 
-    private function procesarFila(object $fila): void
+    /**
+     * Activos del bloque indexados por codigo_siga y, para los que no aparecen
+     * así, por codigo_patrimonial: los registrados antes del sync pueden tener
+     * codigo_siga vacío o en otro formato. Incluye los dados de baja lógica
+     * para no duplicarlos. Trae las relaciones que usa asegurarFichaTecnica.
+     *
+     * @return Collection<string, Activo> claves "siga:<codigo>" y "pat:<codigo>"
+     */
+    private function precargarActivos(Collection $bloque): Collection
     {
-        $codigoSiga = trim((string) $fila->codigo_siga);
-        $codigoPatrimonial = trim((string) $fila->codigo_patrimonial);
+        $relaciones = ['categoria', 'modelo.categoriaActivo', 'activoTecnico'];
 
-        $idCategoria = $this->resolver->resolverCategoria($fila->categoria_ti, $codigoSiga);
-        $idMarca = $this->resolver->resolverMarca($fila->marca_siga, $codigoSiga);
-        $idModelo = $this->resolver->resolverModelo($idMarca, $fila->modelo_siga, $codigoSiga);
-        $idSede = $this->resolver->resolverSede($fila->SEDE, $fila->pliego);
-        $idUbicacion = $this->resolver->resolverUbicacion($idSede, $fila->ubicacion_siga, $codigoSiga);
-        $idResponsable = $this->resolver->resolverColaborador($fila->EMPLEADO_FINAL, $codigoSiga);
+        $porCodigoSiga = Activo::withTrashed()->with($relaciones)
+            ->whereIn('codigo_siga', $bloque->pluck('codigo_siga'))
+            ->get()
+            ->keyBy(fn (Activo $a) => 'siga:' . $a->codigo_siga);
+
+        $patrimonialesSinMatch = $bloque
+            ->reject(fn (object $f) => $porCodigoSiga->has('siga:' . $f->codigo_siga))
+            ->map(fn (object $f) => trim((string) $f->codigo_activo))
+            ->filter()
+            ->values();
+
+        $porPatrimonial = $patrimonialesSinMatch->isEmpty()
+            ? collect()
+            : Activo::withTrashed()->with($relaciones)
+                ->whereIn('codigo_patrimonial', $patrimonialesSinMatch)
+                ->get()
+                ->keyBy(fn (Activo $a) => 'pat:' . $a->codigo_patrimonial);
+
+        return $porCodigoSiga->union($porPatrimonial);
+    }
+
+    private function procesarFila(object $fila, Collection $activos, Collection $snapshots): void
+    {
+        $codigoSiga = $fila->codigo_siga;
+        $codigoPatrimonial = trim((string) $fila->codigo_activo);
+
+        $datos = (array) $fila;
+        unset($datos['extraido_en']);
+        $hash = sha1(json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+
+        $idCategoria = $this->resolver->resolverCategoria(SigaReglas::categoria($fila), $codigoSiga);
+        $idMarca = $this->resolver->resolverMarca($fila->marca_nombre, $codigoSiga);
+        $idModelo = $this->resolver->resolverModelo($idMarca, $fila->modelo, $codigoSiga);
+        $idSede = $this->resolver->resolverSede($fila->sede, $fila->pliego);
+        $idUbicacion = $this->resolver->resolverUbicacion($idSede, $fila->ubicac_fisica, $codigoSiga);
+        $idResponsable = $this->resolver->resolverColaborador($fila->empleado_final, $codigoSiga);
 
         $snapshotNuevo = [
             'id_ubicacion_siga' => $idUbicacion,
             'id_responsable_siga' => $idResponsable,
-            'condicion_actual_siga' => $fila->condicion_actual,
-            'situacion_actual_siga' => $fila->situacion_actual,
+            'condicion_actual_siga' => SigaReglas::condicion($fila),
+            'situacion_actual_siga' => SigaReglas::situacion($fila),
         ];
 
-        $activo = $this->buscarActivo($codigoSiga, $codigoPatrimonial);
+        $activo = $activos->get('siga:' . $codigoSiga);
+        if ($activo === null && $codigoPatrimonial !== '') {
+            $activo = $activos->get('pat:' . $codigoPatrimonial);
+            $activo?->forceFill(['codigo_siga' => $codigoSiga]);
+        }
 
         if ($activo === null) {
             if ($codigoPatrimonial === '') {
                 throw new RuntimeException("Fila SIGA {$codigoSiga} sin código patrimonial; no se puede crear el activo.");
             }
 
-            $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idModelo, $idUbicacion, $idResponsable);
-            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $fila);
+            $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idModelo, $idUbicacion, $idResponsable, $snapshotNuevo);
+            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, null);
             $this->activosNuevos++;
 
             return;
         }
 
+        $snapshotAnterior = $snapshots->get($activo->id_activo);
+
         // Un activo dado de baja lógica en GAPTI no se toca; solo se refresca su snapshot.
         if ($activo->trashed()) {
-            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $fila);
+            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, $snapshotAnterior);
 
             return;
         }
 
-        $this->reconciliar($activo, $codigoSiga, $snapshotNuevo, $idCategoria, $idModelo, $fila);
-    }
-
-    /**
-     * Busca por codigo_siga y, si no aparece, por codigo_patrimonial: los activos
-     * registrados antes del sync pueden tener codigo_siga vacío o en otro formato.
-     * Incluye los dados de baja lógica para no duplicarlos.
-     */
-    private function buscarActivo(string $codigoSiga, string $codigoPatrimonial): ?Activo
-    {
-        $activo = Activo::withTrashed()->where('codigo_siga', $codigoSiga)->first();
-
-        if ($activo === null && $codigoPatrimonial !== '') {
-            $activo = Activo::withTrashed()->where('codigo_patrimonial', $codigoPatrimonial)->first();
-            $activo?->forceFill(['codigo_siga' => $codigoSiga]);
-        }
-
-        return $activo;
+        $this->reconciliar($activo, $snapshotAnterior, $snapshotNuevo, $idCategoria, $idModelo, $fila);
+        $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, $snapshotAnterior);
     }
 
     private function crearActivo(
@@ -332,6 +214,7 @@ class SigaSyncService
         ?int $idModelo,
         ?int $idUbicacion,
         ?int $idResponsable,
+        array $snapshotNuevo,
     ): Activo {
         $activo = new Activo([
             'id_modelo' => $idModelo,
@@ -340,19 +223,19 @@ class SigaSyncService
             'id_responsable_actual' => $idResponsable,
             'codigo_patrimonial' => $codigoPatrimonial,
             'codigo_siga' => $codigoSiga,
-            'numero_pecosa' => $fila->numero_pecosa,
-            'numero_orden_compra' => $fila->numero_orden_compra,
+            'numero_pecosa' => $fila->nro_pecosa,
+            'numero_orden_compra' => $fila->nro_orden,
             'fecha_alta_siga' => now()->toDateString(),
-            'numero_serie' => $fila->numero_serie,
-            'descripcion' => $fila->descripcion,
-            'fecha_adquisicion' => $fila->fecha_adquisicion,
+            'numero_serie' => $fila->nro_serie,
+            'descripcion' => $fila->caracteristicas,
+            'fecha_adquisicion' => $fila->fecha_compra,
             'valor_compra' => $fila->valor_compra,
             'proveedor' => $fila->proveedor_nombre,
-            'garantia_inicio' => $fila->garantia_inicio,
-            'garantia_fin' => $fila->garantia_fin,
+            'garantia_inicio' => $fila->fecha_garantia,
+            'garantia_fin' => $fila->fecha_garantia_fin,
             'observaciones' => $fila->observaciones,
-            'condicion_actual' => $fila->condicion_actual ?? 'BUENO',
-            'situacion_actual' => $fila->situacion_actual ?? 'DISPONIBLE',
+            'condicion_actual' => $snapshotNuevo['condicion_actual_siga'] ?? 'BUENO',
+            'situacion_actual' => $snapshotNuevo['situacion_actual_siga'],
             'origen_registro' => 'REGULARIZACION',
             'estado_siga' => $this->estadoCatalogos($idCategoria, $idModelo),
         ]);
@@ -393,14 +276,12 @@ class SigaSyncService
      */
     private function reconciliar(
         Activo $activo,
-        string $codigoSiga,
+        ?object $snapshotAnterior,
         array $snapshotNuevo,
         ?int $idCategoria,
         ?int $idModelo,
         object $fila,
     ): void {
-        $snapshotAnterior = DB::table('siga_asset_snapshots')->where('id_activo', $activo->id_activo)->first();
-
         $cambiosAutomaticos = [];
         $hayConflicto = false;
         $hayDiferencia = false;
@@ -461,6 +342,14 @@ class SigaSyncService
 
         if ($cambiosAutomaticos !== []) {
             $activo->fill($cambiosAutomaticos);
+
+            // Las relaciones precargadas quedaron viejas: asegurarFichaTecnica debe ver la categoría nueva.
+            if (array_key_exists('id_categoria', $cambiosAutomaticos)) {
+                $activo->unsetRelation('categoria');
+            }
+            if (array_key_exists('id_modelo', $cambiosAutomaticos)) {
+                $activo->unsetRelation('modelo');
+            }
         }
 
         $conflictoPrevioAbierto = $activo->getOriginal('estado_siga') === 'PENDIENTE_ACTUALIZACION' && $hayDiferencia;
@@ -479,11 +368,9 @@ class SigaSyncService
         // cuya categoría se resolvió ahora); una ficha existente no se toca.
         $activo->asegurarFichaTecnica($this->valoresInicialesFicha($fila));
 
-        $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $fila);
-
         if ($hayConflicto) {
             $this->activosMarcadosPendiente++;
-            Log::info("siga:sync — conflicto de reconciliación en {$codigoSiga}, revisar manualmente.");
+            Log::info("siga:sync — conflicto de reconciliación en {$activo->codigo_siga}, revisar manualmente.");
         } elseif ($cambiosAutomaticos !== []) {
             $this->activosActualizados++;
         }
@@ -495,24 +382,33 @@ class SigaSyncService
      */
     private function valoresInicialesFicha(object $fila): array
     {
-        return blank($fila->observaciones_tecnicas)
+        return blank($fila->observ_fisico)
             ? []
-            : ['observaciones_tecnicas' => $fila->observaciones_tecnicas];
+            : ['observaciones_tecnicas' => $fila->observ_fisico];
     }
 
-    private function guardarSnapshot(int $idActivo, string $codigoSiga, array $snapshot, object $filaCruda): void
+    /** Solo escribe si cambió lo que trae SIGA (hash) o lo que GAPTI resolvió de ello. */
+    private function guardarSnapshot(int $idActivo, string $codigoSiga, array $snapshot, array $datos, string $hash, ?object $anterior): void
     {
-        DB::table('siga_asset_snapshots')->updateOrInsert(
-            ['id_activo' => $idActivo],
-            [
-                'codigo_siga' => $codigoSiga,
-                'id_ubicacion_siga' => $snapshot['id_ubicacion_siga'],
-                'id_responsable_siga' => $snapshot['id_responsable_siga'],
-                'condicion_actual_siga' => $snapshot['condicion_actual_siga'],
-                'situacion_actual_siga' => $snapshot['situacion_actual_siga'],
-                'raw_siga' => json_encode($filaCruda, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
-                'sincronizado_en' => now(),
-            ]
-        );
+        if ($anterior !== null
+            && $anterior->hash_siga === $hash
+            && $anterior->codigo_siga === $codigoSiga
+            && $anterior->id_ubicacion_siga == $snapshot['id_ubicacion_siga']
+            && $anterior->id_responsable_siga == $snapshot['id_responsable_siga']
+            && $anterior->condicion_actual_siga === $snapshot['condicion_actual_siga']
+            && $anterior->situacion_actual_siga === $snapshot['situacion_actual_siga']) {
+            return;
+        }
+
+        $valores = $snapshot + [
+            'codigo_siga' => $codigoSiga,
+            'hash_siga' => $hash,
+            'raw_siga' => json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+            'sincronizado_en' => now(),
+        ];
+
+        $anterior === null
+            ? DB::table('siga_asset_snapshots')->insert($valores + ['id_activo' => $idActivo])
+            : DB::table('siga_asset_snapshots')->where('id_activo', $idActivo)->update($valores);
     }
 }

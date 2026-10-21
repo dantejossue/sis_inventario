@@ -168,6 +168,11 @@ class Activo extends Model
      */
     public function asegurarFichaTecnica(array $valoresIniciales = []): ?ActivoTecnico
     {
+        // Ficha ya cargada (p. ej. precargada por siga:sync): no hay nada que crear.
+        if ($this->relationLoaded('activoTecnico') && $this->activoTecnico !== null) {
+            return $this->activoTecnico;
+        }
+
         if (! $this->requiereFichaTecnica()) {
             return ActivoTecnico::where('id_activo', $this->id_activo)->first();
         }

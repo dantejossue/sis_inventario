@@ -38,6 +38,10 @@
         <span class="fw-semibold js-sync-fecha">{{ $ultimaSync ? \Illuminate\Support\Carbon::parse($ultimaSync->iniciado_en)->format('d/m/Y H:i') : '—' }}</span>
         <span class="badge ms-1 js-sync-badge {{ $ultimaSync ? '' : 'd-none' }}"></span>
       </div>
+      <div class="mb-2">
+        <span class="text-muted">Copia de SIGA del:</span>
+        <span class="fw-semibold">{{ $espejoExtraidoEn ? \Illuminate\Support\Carbon::parse($espejoExtraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
+      </div>
       <button type="button" class="btn btn-sm btn-primary" id="btnSincronizarSiga">
         <i class="bx bx-sync me-1"></i><span class="js-sync-texto">Sincronizar ahora</span>
       </button>

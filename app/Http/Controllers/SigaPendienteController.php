@@ -82,6 +82,8 @@ class SigaPendienteController extends Controller
             ->pluck('id_activo', 'codigo_siga');
 
         $ultimaSync = DB::table('siga_sync_logs')->orderByDesc('id_sync_log')->first();
+        // Fecha de la copia de SIGA sobre la que trabaja siga:sync (la deja siga:extraer).
+        $espejoExtraidoEn = DB::table('siga_patrimonio_ti')->max('extraido_en');
 
         $categorias        = CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre']);
         $iconosCategoria   = CategoriaActivo::ICONOS;
@@ -90,7 +92,7 @@ class SigaPendienteController extends Controller
 
         return view('content.siga.pendientes.index', compact(
             'pendientes', 'conteos', 'pendientesPorTipo', 'tipo', 'estado', 'buscar',
-            'marcasContexto', 'sedesContexto', 'destinos', 'activosPorCodigo', 'ultimaSync',
+            'marcasContexto', 'sedesContexto', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn',
             'categorias', 'iconosCategoria', 'tiposUbicacion', 'tiposColaborador'
         ));
     }

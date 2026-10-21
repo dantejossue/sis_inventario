@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Resuelve cada dimensión cruda de una fila de SIGA (categoria_ti, marca_siga,
- * modelo_siga, EMPLEADO_FINAL, SEDE/pliego/ubicacion_siga, CENTRO_COSTO_DESC)
+ * Resuelve cada dimensión de una fila de SIGA (categoría según SigaReglas,
+ * marca_nombre, modelo, empleado_final, sede/pliego/ubicac_fisica, centro de costo)
  * contra las tablas de correspondencia (categoria_activo, marca, modelo,
  * colaboradores, sedes, ubicaciones, dependencias). Nunca lanza una excepción
  * por un valor no encontrado: cuando no hay match devuelve null y registra el
