@@ -116,7 +116,7 @@ return [
         ],
 
         // SIGA (SQL Server) — SOLO LECTURA. Usar un usuario con GRANT SELECT
-        // únicamente sobre las tablas que lee siga:sync; GAPTI nunca escribe en SIGA.
+        // únicamente sobre las tablas que lee siga:extraer; GAPTI nunca escribe en SIGA.
         'siga' => [
             'driver' => 'sqlsrv',
             'host' => env('SIGA_DB_HOST', '127.0.0.1'),
