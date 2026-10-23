@@ -8,12 +8,21 @@ use Throwable;
 
 class SigaSyncCommand extends Command
 {
-    protected $signature = 'siga:sync';
+    protected $signature = 'siga:sync
+        {--extraer : Antes de conciliar, actualiza la tabla espejo con siga:extraer; si la extracción falla, no concilia}';
 
     protected $description = 'Concilia con GAPTI los activos TI de la tabla espejo SIGA (siga_patrimonio_ti)';
 
     public function handle(SigaSyncRunner $runner): int
     {
+        // Conciliar una copia que no se pudo actualizar no trae nada nuevo y
+        // oculta el fallo: mejor detenerse y que el error llegue a la alerta.
+        if ($this->option('extraer') && $this->call('siga:extraer') !== self::SUCCESS) {
+            $this->error('No se concilió porque la extracción de SIGA falló.');
+
+            return self::FAILURE;
+        }
+
         $this->info('Iniciando sincronización con SIGA...');
 
         try {

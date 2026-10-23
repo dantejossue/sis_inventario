@@ -40,7 +40,12 @@
       </div>
       <div class="mb-2">
         <span class="text-muted">Copia de SIGA del:</span>
-        <span class="fw-semibold">{{ $espejoExtraidoEn ? \Illuminate\Support\Carbon::parse($espejoExtraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
+        <span class="fw-semibold {{ $espejoDesactualizado ? 'text-warning' : '' }}">{{ $espejoExtraidoEn ? \Illuminate\Support\Carbon::parse($espejoExtraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
+        @if ($espejoDesactualizado)
+          <div class="text-warning">
+            <i class="bx bx-error-circle"></i> La copia no se actualiza hace más de un día: revisa la tarea programada.
+          </div>
+        @endif
       </div>
       <button type="button" class="btn btn-sm btn-primary" id="btnSincronizarSiga">
         <i class="bx bx-sync me-1"></i><span class="js-sync-texto">Sincronizar ahora</span>

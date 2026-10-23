@@ -84,6 +84,8 @@ class SigaPendienteController extends Controller
         $ultimaSync = DB::table('siga_sync_logs')->orderByDesc('id_sync_log')->first();
         // Fecha de la copia de SIGA sobre la que trabaja siga:sync (la deja siga:extraer).
         $espejoExtraidoEn = DB::table('siga_patrimonio_ti')->max('extraido_en');
+        // La copia se renueva cada noche; si tiene más de un día, la tarea programada no está corriendo.
+        $espejoDesactualizado = $espejoExtraidoEn && now()->diffInHours($espejoExtraidoEn, true) > 26;
 
         $categorias        = CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre']);
         $iconosCategoria   = CategoriaActivo::ICONOS;
@@ -92,7 +94,7 @@ class SigaPendienteController extends Controller
 
         return view('content.siga.pendientes.index', compact(
             'pendientes', 'conteos', 'pendientesPorTipo', 'tipo', 'estado', 'buscar',
-            'marcasContexto', 'sedesContexto', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn',
+            'marcasContexto', 'sedesContexto', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado',
             'categorias', 'iconosCategoria', 'tiposUbicacion', 'tiposColaborador'
         ));
     }
