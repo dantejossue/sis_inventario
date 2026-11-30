@@ -34,7 +34,7 @@ class SnapshotSigaTest extends TestCase
         $this->assertSame($this->idUbicacionA, $this->snapshotDe($activo)->id_ubicacion_siga);
 
         // SIGA mueve el bien a un ambiente que GAPTI todavía no conoce.
-        $this->cargarEspejo(['ubicac_fisica' => 'AMBIENTE NUEVO SIN CORRESPONDENCIA'] + $fila);
+        $this->cargarEspejo($this->ambiente('999-9', 'AMBIENTE NUEVO SIN CORRESPONDENCIA') + $fila);
         $resultado = $this->sincronizar();
 
         $activo->refresh();
@@ -56,11 +56,11 @@ class SnapshotSigaTest extends TestCase
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
-        $this->cargarEspejo(['ubicac_fisica' => 'AMBIENTE NUEVO SIN CORRESPONDENCIA'] + $fila);
+        $this->cargarEspejo($this->ambiente('999-9', 'AMBIENTE NUEVO SIN CORRESPONDENCIA') + $fila);
         $this->sincronizar();
 
         // SIGA termina en OFICINA B; GAPTI seguía en A (no se movió por su cuenta).
-        $this->cargarEspejo(['ubicac_fisica' => 'OFICINA B'] + $fila);
+        $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
         $resultado = $this->sincronizar();
 
         $activo = $this->activoSiga($fila);
@@ -72,7 +72,7 @@ class SnapshotSigaTest extends TestCase
 
     public function test_un_conflicto_real_se_sigue_detectando(): void
     {
-        $idUbicacionC = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA C');
+        $idUbicacionC = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA C', ['codigo_siga' => '100-3']);
         $fila = $this->filaEspejo();
         $this->cargarEspejo($fila);
         $this->sincronizar();
@@ -80,7 +80,7 @@ class SnapshotSigaTest extends TestCase
         // GAPTI mueve el activo a C (movimiento real) y SIGA lo mueve a B.
         $activo = $this->activoSiga($fila);
         $activo->update(['id_ubicacion_actual' => $idUbicacionC]);
-        $this->cargarEspejo(['ubicac_fisica' => 'OFICINA B'] + $fila);
+        $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
         $resultado = $this->sincronizar();
 
         $activo->refresh();
@@ -100,7 +100,7 @@ class SnapshotSigaTest extends TestCase
         DB::table('siga_asset_snapshots')->where('id_activo', $activo->id_activo)->update(['id_ubicacion_siga' => null]);
 
         // SIGA trae una ubicación resoluble distinta a la que tiene GAPTI.
-        $this->cargarEspejo(['ubicac_fisica' => 'OFICINA B'] + $fila);
+        $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
         $resultado = $this->sincronizar();
 
         $activo->refresh();

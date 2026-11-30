@@ -22,6 +22,7 @@ class Ubicacion extends Model
         'nombre',
         'tipo',
         'codigo',
+        'codigo_siga',
         'descripcion',
         'estado',
     ];

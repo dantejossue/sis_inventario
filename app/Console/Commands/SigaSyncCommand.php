@@ -34,6 +34,7 @@ class SigaSyncCommand extends Command
                 ['Activos actualizados automáticamente', $log->activos_actualizados],
                 ['Activos marcados PENDIENTE_ACTUALIZACION (conflicto)', $log->activos_marcados_pendiente],
                 ['Valores nuevos sin resolver (siga_pendientes)', $log->valores_pendientes_nuevos],
+                ['Pendientes cerrados (ya no aparecen)', $log->pendientes_cerrados ?? 0],
                 ['Filas omitidas por error (ver log)', $log->filas_con_error],
             ]);
 

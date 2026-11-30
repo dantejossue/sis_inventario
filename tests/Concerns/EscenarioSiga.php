@@ -25,14 +25,15 @@ trait EscenarioSiga
     private int $siguienteSecuencia = 1;
 
     /**
-     * Sede (SEDE 1 / PLIEGO 547), dos ubicaciones, la categoría CPU, la marca HP
+     * Sede (SEDE 1 / PLIEGO 547), dos ubicaciones (OFICINA A = 100-1 y
+     * OFICINA B = 100-2 en SIGA), la categoría CPU, la marca HP
      * con un modelo real y un colaborador con DNI 00012345.
      */
     protected function crearCatalogosSiga(): void
     {
         $this->idSedePrincipal = $this->crearSede('SEDE PRINCIPAL', '1-547');
-        $this->idUbicacionA = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA A');
-        $this->idUbicacionB = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA B');
+        $this->idUbicacionA = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA A', ['codigo_siga' => '100-1']);
+        $this->idUbicacionB = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA B', ['codigo_siga' => '100-2']);
 
         // Las migraciones ya siembran algunas categorías y marcas.
         $this->idCategoria('CPU');
@@ -76,7 +77,7 @@ trait EscenarioSiga
 
     /**
      * Fila del espejo con valores que resuelven todo contra crearCatalogosSiga():
-     * CPU HP PRODESK 400, en uso, bueno, en OFICINA A, a cargo del DNI 00012345.
+     * CPU HP PRODESK 400, en uso, bueno, en OFICINA A (100-1), a cargo del DNI 00012345.
      */
     protected function filaEspejo(array $valores = []): array
     {
@@ -107,6 +108,14 @@ trait EscenarioSiga
             'pliego' => '547',
             'extraido_en' => now(),
         ];
+    }
+
+    /** Columnas del espejo para un ambiente de SIGA: código "TIPO-COD" y su texto. */
+    protected function ambiente(string $codigo, string $texto): array
+    {
+        [$tipo, $cod] = explode('-', $codigo, 2);
+
+        return ['tipo_ubicac' => (int) $tipo, 'cod_ubicac' => $cod, 'ubicac_fisica' => $texto];
     }
 
     /** Reemplaza el espejo completo, como hace siga:extraer. */

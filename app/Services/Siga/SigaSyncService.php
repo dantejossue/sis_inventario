@@ -3,6 +3,7 @@
 namespace App\Services\Siga;
 
 use App\Models\Activo;
+use App\Models\AuditoriaCambio;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -82,14 +83,34 @@ class SigaSyncService
 
         $pendientesDespues = DB::table('siga_pendientes')->count();
 
+        // Solo con la corrida completa y sin filas con error se sabe qué
+        // pendientes ya no aparecen (una fila que falló no registró los suyos).
+        $pendientesCerrados = $this->filasConError === 0 ? $this->cerrarPendientesNoVistos() : 0;
+
         return [
             'filas_leidas' => $this->filasLeidas,
             'activos_nuevos' => $this->activosNuevos,
             'activos_actualizados' => $this->activosActualizados,
             'activos_marcados_pendiente' => $this->activosMarcadosPendiente,
             'valores_pendientes_nuevos' => max(0, $pendientesDespues - $pendientesAntes),
+            'pendientes_cerrados' => $pendientesCerrados,
             'filas_con_error' => $this->filasConError,
         ];
+    }
+
+    /** Cierra los pendientes que no aparecieron en la corrida y deja constancia en auditoría. */
+    private function cerrarPendientesNoVistos(): int
+    {
+        $cerrados = $this->resolver->cerrarPendientesNoVistos();
+
+        foreach ($cerrados as $p) {
+            AuditoriaCambio::registrar('SIGA_PENDIENTE', $p->id_pendiente, 'ACTUALIZAR',
+                ['estado' => 'PENDIENTE'],
+                ['estado' => 'RESUELTO', 'tipo' => $p->tipo, 'id_destino' => null],
+                "Cerrado por " . self::MOTIVO_HISTORIAL . ": ya no aparece en la sincronización — {$p->tipo}: {$p->valor_origen}");
+        }
+
+        return count($cerrados);
     }
 
     private function procesarBloque(Collection $bloque): void
@@ -161,11 +182,22 @@ class SigaSyncService
         unset($datos['extraido_en']);
         $hash = sha1(json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 
+        // El activo se busca primero: la ubicación usa la actual para desempatar.
+        $activo = $activos->get('siga:' . $codigoSiga);
+        if ($activo === null && $codigoPatrimonial !== '') {
+            $activo = $activos->get('pat:' . $codigoPatrimonial);
+            $activo?->forceFill(['codigo_siga' => $codigoSiga]);
+        }
+
         $idCategoria = $this->resolver->resolverCategoria(SigaReglas::categoria($fila), $codigoSiga);
         $idMarca = $this->resolver->resolverMarca($fila->marca_nombre, $codigoSiga);
         $idModelo = $this->resolver->resolverModelo($idMarca, $fila->modelo, $codigoSiga);
-        $idSede = $this->resolver->resolverSede($fila->sede, $fila->pliego);
-        $idUbicacion = $this->resolver->resolverUbicacion($idSede, $fila->ubicac_fisica, $codigoSiga);
+        $idUbicacion = $this->resolver->resolverUbicacion(
+            SigaCorrespondenceResolver::codigoUbicacion($fila->tipo_ubicac, $fila->cod_ubicac),
+            $fila->ubicac_fisica,
+            $activo?->id_ubicacion_actual,
+            $codigoSiga,
+        );
         $idResponsable = $this->resolver->resolverColaborador($fila->empleado_final, $codigoSiga);
 
         $snapshotNuevo = [
@@ -173,13 +205,9 @@ class SigaSyncService
             'id_responsable_siga' => $idResponsable,
             'condicion_actual_siga' => SigaReglas::condicion($fila),
             'situacion_actual_siga' => SigaReglas::situacion($fila),
+            // Solo referencia: la sede del bien en SIGA no resuelve la ubicación ni se concilia.
+            'id_sede_siga' => $this->resolver->resolverSede($fila->sede, $fila->pliego),
         ];
-
-        $activo = $activos->get('siga:' . $codigoSiga);
-        if ($activo === null && $codigoPatrimonial !== '') {
-            $activo = $activos->get('pat:' . $codigoPatrimonial);
-            $activo?->forceFill(['codigo_siga' => $codigoSiga]);
-        }
 
         if ($activo === null) {
             if ($codigoPatrimonial === '') {
@@ -425,6 +453,7 @@ class SigaSyncService
             && $anterior->codigo_siga === $codigoSiga
             && $anterior->id_ubicacion_siga == $snapshot['id_ubicacion_siga']
             && $anterior->id_responsable_siga == $snapshot['id_responsable_siga']
+            && $anterior->id_sede_siga == $snapshot['id_sede_siga']
             && $anterior->condicion_actual_siga === $snapshot['condicion_actual_siga']
             && $anterior->situacion_actual_siga === $snapshot['situacion_actual_siga']) {
             return;

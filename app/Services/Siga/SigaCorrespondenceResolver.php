@@ -39,11 +39,18 @@ class SigaCorrespondenceResolver
     private array $modeloGenericoByMarca = [];
     private array $colaboradorByDocumento = [];
     private array $sedeByCodigoSiga = [];
-    private array $ubicacionByClave = [];
+    /** ubicaciones.codigo_siga ("TIPO-COD") => [id_ubicacion, ...]: un ambiente puede estar en varias sedes. */
+    private array $ubicacionesByCodigo = [];
     private array $dependenciaByNombre = [];
 
     /** Alias manuales: "TIPO|valor_origen|contexto" => id_destino_resuelto. */
     private array $aliasResueltos = [];
+
+    /** Alias manuales de ubicación por código SIGA (contexto "TIPO-COD") => id_ubicacion. */
+    private array $aliasUbicacionByCodigo = [];
+
+    /** Claves (claveAlias) de los pendientes que se vieron en esta corrida. */
+    private array $pendientesVistos = [];
 
     public function __construct()
     {
@@ -76,9 +83,13 @@ class SigaCorrespondenceResolver
             $this->sedeByCodigoSiga[$s->codigo_siga_sede] = $s->id_sede;
         }
 
-        // El texto completo de SIG_UBICAC_FISICA.UBICAC_FISICA vive en ubicaciones.nombre.
-        foreach (Ubicacion::query()->select('id_ubicacion', 'id_sede', 'nombre')->get() as $u) {
-            $this->ubicacionByClave[$u->id_sede . '|' . $this->normalizar($u->nombre)] = $u->id_ubicacion;
+        $ubicaciones = Ubicacion::query()
+            ->where('estado', 'ACTIVO')
+            ->whereNotNull('codigo_siga')
+            ->orderBy('id_ubicacion')
+            ->get(['id_ubicacion', 'codigo_siga']);
+        foreach ($ubicaciones as $u) {
+            $this->ubicacionesByCodigo[$u->codigo_siga][] = $u->id_ubicacion;
         }
 
         foreach (DB::table('dependencias')->select('id_dependencia', 'nombre_dependencia')->get() as $d) {
@@ -92,7 +103,31 @@ class SigaCorrespondenceResolver
 
         foreach ($resueltos as $p) {
             $this->aliasResueltos[$this->claveAlias($p->tipo, $p->valor_origen, $p->contexto)] = (int) $p->id_destino_resuelto;
+
+            // Los de ubicación por código valen para el ambiente aunque SIGA cambie su texto.
+            if ($p->tipo === 'UBICACION' && self::esCodigoUbicacion($p->contexto)) {
+                $this->aliasUbicacionByCodigo[$p->contexto] = (int) $p->id_destino_resuelto;
+            }
         }
+    }
+
+    /**
+     * Código SIGA de un ambiente: "TIPO_UBICAC-COD_UBICAC", la PK de
+     * SIG_UBICAC_FISICA (única en todo el SIGA; el catálogo no tiene sede).
+     */
+    public static function codigoUbicacion(mixed $tipoUbicac, mixed $codUbicac): ?string
+    {
+        if ($tipoUbicac === null || trim((string) $tipoUbicac) === '' || blank($codUbicac)) {
+            return null;
+        }
+
+        return (int) $tipoUbicac . '-' . trim((string) $codUbicac);
+    }
+
+    /** Distingue el contexto nuevo de un pendiente de ubicación ("TIPO-COD") del antiguo (id_sede). */
+    public static function esCodigoUbicacion(?string $valor): bool
+    {
+        return $valor !== null && preg_match('/^\d+-\S+$/', $valor) === 1;
     }
 
     public static function normalizar(?string $texto): string
@@ -244,21 +279,37 @@ class SigaCorrespondenceResolver
     }
 
     /**
-     * La ubicación se matchea por (id_sede resuelto + texto completo de
-     * ubicacion_siga contra ubicaciones.nombre), que es la clave usada al
-     * construir ubicaciones_insert_full.sql — TIPO_UBICAC/COD_UBICAC por sí
-     * solos no son únicos entre sedes ni siempre entre tipos.
+     * La ubicación se resuelve por el código SIGA del ambiente
+     * (TIPO_UBICAC-COD_UBICAC contra ubicaciones.codigo_siga), sin usar la
+     * sede: en SIGA el ambiente no pertenece a ninguna sede y el campo SEDE
+     * del bien a veces contradice el propio ambiente (diagnóstico 2026-11-30, §3).
+     *
+     * 1. Un solo candidato con ese código: ese.
+     * 2. Varios (el ambiente está repetido en varias sedes de GAPTI): la
+     *    ubicación actual del activo, si es uno de ellos.
+     * 3. Un alias resuelto a mano para ese código.
+     * 4. Si no: pendiente (valor = texto del ambiente, contexto = código).
      */
-    public function resolverUbicacion(?int $idSede, ?string $ubicacionSiga, string $codigoSigaActivo): ?int
+    public function resolverUbicacion(?string $codigoUbicacion, ?string $ubicacionSiga, ?int $idUbicacionActual, string $codigoSigaActivo): ?int
     {
-        if ($idSede === null || blank($ubicacionSiga)) {
+        if ($codigoUbicacion === null) {
             return null;
         }
 
-        $id = $this->ubicacionByClave[$idSede . '|' . self::normalizar($ubicacionSiga)]
-            ?? $this->alias('UBICACION', $ubicacionSiga, (string) $idSede);
+        $candidatos = $this->ubicacionesByCodigo[$codigoUbicacion] ?? [];
+
+        if (count($candidatos) === 1) {
+            return $candidatos[0];
+        }
+
+        if ($idUbicacionActual !== null && in_array($idUbicacionActual, $candidatos, true)) {
+            return $idUbicacionActual;
+        }
+
+        $id = $this->aliasUbicacionByCodigo[$codigoUbicacion] ?? null;
         if ($id === null) {
-            $this->registrarPendiente('UBICACION', $ubicacionSiga, (string) $idSede, $codigoSigaActivo);
+            $texto = blank($ubicacionSiga) ? $codigoUbicacion : trim($ubicacionSiga);
+            $this->registrarPendiente('UBICACION', $texto, $codigoUbicacion, $codigoSigaActivo);
         }
 
         return $id;
@@ -291,6 +342,22 @@ class SigaCorrespondenceResolver
 
     private function registrarPendiente(string $tipo, string $valorOrigen, ?string $contexto, string $codigoSigaActivo): void
     {
+        $this->pendientesVistos[$this->claveAlias($tipo, $valorOrigen, $contexto)] = true;
+
+        // Un valor que se había cerrado (a mano o porque dejó de aparecer) y
+        // vuelve a no resolverse se reabre; uno IGNORADO se queda así.
+        $reabrir = DB::table('siga_pendientes')
+            ->where('tipo', $tipo)
+            ->where('valor_origen', $valorOrigen)
+            ->where('estado', 'RESUELTO');
+        $contexto === null ? $reabrir->whereNull('contexto') : $reabrir->where('contexto', $contexto);
+        $reabrir->update([
+            'estado' => 'PENDIENTE',
+            'id_destino_resuelto' => null,
+            'resuelto_por' => null,
+            'resuelto_en' => null,
+        ]);
+
         // updateOrInsert no sirve aquí: en el caso INSERT, DB::raw('veces_visto + 1')
         // referenciaría una columna que todavía no existe en esa fila. Se hace
         // el incremento aparte y solo se inserta si no había fila previa.
@@ -317,5 +384,36 @@ class SigaCorrespondenceResolver
                 'ultima_vez_en' => now(),
             ]);
         }
+    }
+
+    /**
+     * Cierra los pendientes abiertos que no aparecieron en esta corrida: el
+     * valor ya se resuelve (p. ej. por código de ubicación o porque se creó en
+     * el catálogo) o ningún bien lo trae ya. Solo debe llamarse al terminar
+     * una corrida COMPLETA y SIN filas con error: una fila que falla deshace su
+     * savepoint, y su pendiente no quedaría registrado aunque siga abierto.
+     *
+     * @return list<object> los pendientes cerrados (id_pendiente, tipo, valor_origen, contexto)
+     */
+    public function cerrarPendientesNoVistos(): array
+    {
+        $noVistos = DB::table('siga_pendientes')
+            ->where('estado', 'PENDIENTE')
+            ->get(['id_pendiente', 'tipo', 'valor_origen', 'contexto'])
+            ->reject(fn (object $p) => isset($this->pendientesVistos[$this->claveAlias($p->tipo, $p->valor_origen, $p->contexto)]))
+            ->values();
+
+        if ($noVistos->isNotEmpty()) {
+            DB::table('siga_pendientes')
+                ->whereIn('id_pendiente', $noVistos->pluck('id_pendiente'))
+                ->update([
+                    'estado' => 'RESUELTO',
+                    'id_destino_resuelto' => null,
+                    'resuelto_por' => null,
+                    'resuelto_en' => now(),
+                ]);
+        }
+
+        return $noVistos->all();
     }
 }
