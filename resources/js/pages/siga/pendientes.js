@@ -14,7 +14,7 @@ $(function () {
 
   const HINTS = {
     MODELO: 'Solo se listan modelos de la marca indicada en el contexto.',
-    UBICACION: 'Solo se listan ubicaciones de la sede indicada en el contexto.',
+    UBICACION: 'Se listan ubicaciones de todas las sedes; primero las que ya tienen el código SIGA del ambiente. Si la elegida no tiene código SIGA, se le asigna.',
     COLABORADOR: 'Busca por número de documento o por nombre.'
   };
 

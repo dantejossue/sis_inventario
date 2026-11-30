@@ -12,7 +12,9 @@
   $contextoLabel = function ($p) use ($marcasContexto, $sedesContexto) {
       return match ($p->tipo) {
           'MODELO' => 'Marca: ' . ($marcasContexto[$p->contexto] ?? "#{$p->contexto}"),
-          'UBICACION' => 'Sede: ' . ($sedesContexto[$p->contexto] ?? "#{$p->contexto}"),
+          'UBICACION' => \App\Services\Siga\SigaCorrespondenceResolver::esCodigoUbicacion($p->contexto)
+              ? 'Código SIGA: ' . $p->contexto
+              : 'Sede: ' . ($sedesContexto[$p->contexto] ?? "#{$p->contexto}"),
           default => $p->contexto,
       };
   };
@@ -134,13 +136,18 @@
               <td class="text-nowrap">{{ $p->ultima_vez_en?->format('d/m/Y H:i') }}</td>
               <td>
                 <span class="badge bg-label-{{ $estadoBadge[$p->estado] }}">{{ ucfirst(strtolower($p->estado)) }}</span>
-                @if ($p->estado === 'RESUELTO')
-                  <small class="d-block mt-1">
-                    → {{ $destinos[$p->tipo][$p->id_destino_resuelto] ?? "#{$p->id_destino_resuelto}" }}
-                  </small>
-                @endif
-                @if ($p->estado !== 'PENDIENTE')
-                  <small class="text-muted d-block">{{ $nombreUsuario($p->resueltoPor) }} · {{ $p->resuelto_en?->format('d/m/Y') }}</small>
+                @if ($p->estado === 'RESUELTO' && $p->id_destino_resuelto === null)
+                  {{-- Cerrado por siga:sync: el valor dejó de aparecer en una corrida completa. --}}
+                  <small class="text-muted d-block mt-1">Se cerró solo: ya no aparece en SIGA · {{ $p->resuelto_en?->format('d/m/Y') }}</small>
+                @else
+                  @if ($p->estado === 'RESUELTO')
+                    <small class="d-block mt-1">
+                      → {{ $destinos[$p->tipo][$p->id_destino_resuelto] ?? "#{$p->id_destino_resuelto}" }}
+                    </small>
+                  @endif
+                  @if ($p->estado !== 'PENDIENTE')
+                    <small class="text-muted d-block">{{ $nombreUsuario($p->resueltoPor) }} · {{ $p->resuelto_en?->format('d/m/Y') }}</small>
+                  @endif
                 @endif
               </td>
               <td>
@@ -243,7 +250,7 @@
           <div class="modal-body py-5">
             <div class="alert alert-secondary small mb-4">
               <div>Valor en SIGA: <strong class="js-valor"></strong></div>
-              <div class="js-contexto-wrap">Se creará en: <span class="js-contexto"></span></div>
+              <div class="js-contexto-wrap">Contexto: <span class="js-contexto"></span></div>
             </div>
 
             {{-- Nombre (todos menos colaborador) --}}
@@ -294,6 +301,16 @@
 
             {{-- Ubicación --}}
             <div class="campos-tipo" data-tipos="UBICACION">
+              <div class="form-floating form-floating-outline mb-4">
+                <select class="form-select" id="crear_id_sede" name="id_sede">
+                  <option value="">Elige la sede…</option>
+                  @foreach ($sedes as $sede)
+                    <option value="{{ $sede->id_sede }}">{{ $sede->nombre_sede }}</option>
+                  @endforeach
+                </select>
+                <label>Sede <span class="text-danger">*</span></label>
+                <div class="invalid-feedback"></div>
+              </div>
               <div class="row g-3">
                 <div class="col-sm-7">
                   <div class="form-floating form-floating-outline">
@@ -314,6 +331,9 @@
                   </div>
                 </div>
               </div>
+              <small class="text-muted d-block mt-3">
+                En SIGA el ambiente no tiene sede: elige dónde está físicamente. La ubicación nueva queda con el código SIGA del pendiente.
+              </small>
             </div>
 
             {{-- Colaborador --}}

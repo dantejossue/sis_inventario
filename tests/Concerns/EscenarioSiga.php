@@ -3,6 +3,7 @@
 namespace Tests\Concerns;
 
 use App\Models\Activo;
+use App\Models\User;
 use App\Services\Siga\SigaSyncService;
 use Illuminate\Support\Facades\DB;
 
@@ -108,6 +109,24 @@ trait EscenarioSiga
             'pliego' => '547',
             'extraido_en' => now(),
         ];
+    }
+
+    /** Usuario activo con el rol indicado (para probar pantallas con actingAs). */
+    protected function usuarioConRol(string $rol = 'ADMINISTRADOR'): User
+    {
+        $idRol = DB::table('roles')->where('nombre', $rol)->value('id_rol')
+            ?? DB::table('roles')->insertGetId(['nombre' => $rol, 'estado' => 'ACTIVO']);
+
+        $usuario = new User();
+        $usuario->forceFill([
+            'id_rol' => $idRol,
+            'id_colaborador' => $this->crearColaborador((string) random_int(10000000, 99999999)),
+            'nombre_usuario' => 'prueba_' . strtolower($rol) . '_' . uniqid(),
+            'contrasena' => bcrypt('secreto'),
+            'estado' => 'ACTIVO',
+        ])->save();
+
+        return $usuario;
     }
 
     /** Columnas del espejo para un ambiente de SIGA: código "TIPO-COD" y su texto. */

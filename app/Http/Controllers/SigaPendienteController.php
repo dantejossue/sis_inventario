@@ -11,6 +11,7 @@ use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\SigaPendiente;
 use App\Models\Ubicacion;
+use App\Services\Siga\SigaCorrespondenceResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,11 @@ use Illuminate\Validation\ValidationException;
  * siga:sync no pudo resolver. Cada uno se asocia a una fila existente del
  * catálogo destino, se crea una fila nueva o se ignora. Lo resuelto queda como
  * alias y se aplica a los activos en la siguiente corrida de siga:sync.
+ *
+ * Ubicaciones: el contexto es el código SIGA del ambiente ("TIPO-COD"); los
+ * pendientes anteriores al 2026-11-30 tienen el id_sede. En ambos casos se
+ * puede asociar a una ubicación de cualquier sede, porque en SIGA el ambiente
+ * no pertenece a ninguna sede (diagnóstico 2026-11-30, §3).
  */
 class SigaPendienteController extends Controller
 {
@@ -31,7 +37,8 @@ class SigaPendienteController extends Controller
         'CATEGORIA'   => ['categoria_activo', 'id_categoria', 'nombre', null],
         'MARCA'       => ['marca', 'id_marca', 'nombre', null],
         'MODELO'      => ['modelo', 'id_modelo', 'nombre', 'id_marca'],
-        'UBICACION'   => ['ubicaciones', 'id_ubicacion', 'nombre', 'id_sede'],
+        // Sin columna de contexto: se lista cualquier sede (ver queryDestino).
+        'UBICACION'   => ['ubicaciones', 'id_ubicacion', 'nombre', null],
         'COLABORADOR' => ['colaboradores', 'id_colaborador', null, null],
         'DEPENDENCIA' => ['dependencias', 'id_dependencia', 'nombre_dependencia', null],
     ];
@@ -68,8 +75,12 @@ class SigaPendienteController extends Controller
         // Etiquetas legibles para el contexto (marca del modelo, sede de la ubicación).
         $marcasContexto = Marca::whereIn('id_marca', $filas->where('tipo', 'MODELO')->pluck('contexto')->filter())
             ->pluck('nombre', 'id_marca');
-        $sedesContexto = DB::table('sedes')->whereIn('id_sede', $filas->where('tipo', 'UBICACION')->pluck('contexto')->filter())
+        // Solo los pendientes de ubicación del formato anterior (contexto = id_sede).
+        $sedesContexto = DB::table('sedes')
+            ->whereIn('id_sede', $filas->where('tipo', 'UBICACION')->pluck('contexto')
+                ->reject(fn ($c) => $c === null || SigaCorrespondenceResolver::esCodigoUbicacion($c)))
             ->pluck('nombre_sede', 'id_sede');
+        $sedes = DB::table('sedes')->where('estado', 'ACTIVO')->orderBy('nombre_sede')->get(['id_sede', 'nombre_sede']);
 
         // Nombre de la fila destino de los ya resueltos, agrupado por tipo.
         $destinos = [];
@@ -94,7 +105,7 @@ class SigaPendienteController extends Controller
 
         return view('content.siga.pendientes.index', compact(
             'pendientes', 'conteos', 'pendientesPorTipo', 'tipo', 'estado', 'buscar',
-            'marcasContexto', 'sedesContexto', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado',
+            'marcasContexto', 'sedesContexto', 'sedes', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado',
             'categorias', 'iconosCategoria', 'tiposUbicacion', 'tiposColaborador'
         ));
     }
@@ -111,6 +122,11 @@ class SigaPendienteController extends Controller
                     $q->where(fn ($w) => $w
                         ->where('nro_documento', 'like', "%{$buscar}%")
                         ->orWhereRaw("CONCAT_WS(' ', per_nombre, per_apepat, per_apemat) LIKE ?", ["%{$buscar}%"]));
+                } elseif ($pendiente->tipo === 'UBICACION') {
+                    $q->where(fn ($w) => $w
+                        ->where('ubicaciones.nombre', 'like', "%{$buscar}%")
+                        ->orWhere('sedes.nombre_sede', 'like', "%{$buscar}%")
+                        ->orWhere('ubicaciones.codigo_siga', 'like', "%{$buscar}%"));
                 } else {
                     $q->where(self::DESTINOS[$pendiente->tipo][2], 'like', "%{$buscar}%");
                 }
@@ -137,13 +153,17 @@ class SigaPendienteController extends Controller
 
         $idDestino = (int) $request->id_destino;
 
-        if (! $this->queryDestino($pendiente)->where(self::DESTINOS[$pendiente->tipo][1], $idDestino)->exists()) {
+        $pk = $pendiente->tipo === 'UBICACION' ? 'ubicaciones.id_ubicacion' : self::DESTINOS[$pendiente->tipo][1];
+        if (! $this->queryDestino($pendiente)->where($pk, $idDestino)->exists()) {
             throw ValidationException::withMessages([
                 'id_destino' => 'La fila seleccionada no existe o no corresponde al contexto de este valor.',
             ]);
         }
 
-        $this->marcarResuelto($pendiente, $idDestino, 'Asociado a fila existente');
+        DB::transaction(function () use ($pendiente, $idDestino): void {
+            $this->marcarResuelto($pendiente, $idDestino, 'Asociado a fila existente');
+            $this->asignarCodigoSigaSiFalta($pendiente, $idDestino);
+        });
 
         return response()->json([
             'success' => true,
@@ -254,9 +274,45 @@ class SigaPendienteController extends Controller
             "{$motivo} — {$pendiente->tipo}: {$pendiente->valor_origen}");
     }
 
+    /** Código SIGA del ambiente si el pendiente es de ubicación en el formato por código. */
+    private function codigoUbicacion(SigaPendiente $pendiente): ?string
+    {
+        return $pendiente->tipo === 'UBICACION' && SigaCorrespondenceResolver::esCodigoUbicacion($pendiente->contexto)
+            ? $pendiente->contexto
+            : null;
+    }
+
+    /**
+     * Al asociar un ambiente de SIGA a una ubicación que aún no tiene código
+     * SIGA, se le asigna: así la resolución directa por código la encuentra
+     * (y no solo el alias). Si ya tiene otro código, queda solo el alias.
+     */
+    private function asignarCodigoSigaSiFalta(SigaPendiente $pendiente, int $idUbicacion): void
+    {
+        $codigo = $this->codigoUbicacion($pendiente);
+        if ($codigo === null) {
+            return;
+        }
+
+        $actualizadas = DB::table('ubicaciones')
+            ->where('id_ubicacion', $idUbicacion)
+            ->whereNull('codigo_siga')
+            ->update(['codigo_siga' => $codigo]);
+
+        if ($actualizadas > 0) {
+            AuditoriaCambio::registrar('UBICACION', $idUbicacion, 'ACTUALIZAR',
+                ['codigo_siga' => null], ['codigo_siga' => $codigo],
+                "Código SIGA asignado desde pendientes SIGA: {$pendiente->valor_origen}");
+        }
+    }
+
     /** Query base de la tabla destino con columnas normalizadas (id, texto) y acotada por contexto. */
     private function queryDestino(SigaPendiente $pendiente)
     {
+        if ($pendiente->tipo === 'UBICACION') {
+            return $this->queryUbicaciones($pendiente);
+        }
+
         [$tabla, $pk, $columnaTexto, $columnaContexto] = self::DESTINOS[$pendiente->tipo];
 
         $texto = $pendiente->tipo === 'COLABORADOR'
@@ -270,11 +326,45 @@ class SigaPendienteController extends Controller
             ->orderBy($pendiente->tipo === 'COLABORADOR' ? 'per_apepat' : $columnaTexto);
     }
 
+    /**
+     * Ubicaciones de todas las sedes, como "nombre — sede · SIGA código".
+     * Primero las que ya tienen el código del pendiente (o, en el formato
+     * anterior, las de la sede del contexto).
+     */
+    private function queryUbicaciones(SigaPendiente $pendiente)
+    {
+        $codigo = $this->codigoUbicacion($pendiente);
+
+        $query = DB::table('ubicaciones')
+            ->join('sedes', 'sedes.id_sede', '=', 'ubicaciones.id_sede')
+            ->where('ubicaciones.estado', 'ACTIVO')
+            ->select('ubicaciones.id_ubicacion as id', DB::raw(
+                "CONCAT(ubicaciones.nombre, ' — ', sedes.nombre_sede, IFNULL(CONCAT(' · SIGA ', ubicaciones.codigo_siga), '')) AS texto"
+            ));
+
+        if ($codigo !== null) {
+            $query->orderByRaw('ubicaciones.codigo_siga <=> ? DESC', [$codigo]);
+        } elseif ($pendiente->contexto !== null) {
+            $query->orderByRaw('ubicaciones.id_sede = ? DESC', [(int) $pendiente->contexto]);
+        }
+
+        return $query->orderBy('ubicaciones.nombre')->orderBy('sedes.nombre_sede');
+    }
+
     /** [id => texto] de las filas destino de un tipo (para mostrar a qué quedó asociado). */
     private function etiquetasDestino(string $tipo, array $ids): array
     {
         if ($ids === []) {
             return [];
+        }
+
+        if ($tipo === 'UBICACION') {
+            return DB::table('ubicaciones')
+                ->join('sedes', 'sedes.id_sede', '=', 'ubicaciones.id_sede')
+                ->whereIn('ubicaciones.id_ubicacion', $ids)
+                ->select('ubicaciones.id_ubicacion as id', DB::raw("CONCAT(ubicaciones.nombre, ' — ', sedes.nombre_sede) AS texto"))
+                ->pluck('texto', 'id')
+                ->all();
         }
 
         [$tabla, $pk, $columnaTexto] = self::DESTINOS[$tipo];
@@ -352,30 +442,39 @@ class SigaPendienteController extends Controller
         ])->id_modelo;
     }
 
+    /**
+     * La sede la elige el usuario: el ambiente de SIGA no trae sede (en el
+     * formato anterior, el contexto la sugiere si no se envía). La ubicación
+     * nueva recibe el código SIGA del pendiente.
+     */
     private function crearUbicacion(Request $request, SigaPendiente $pendiente): int
     {
-        $idSede = (int) $pendiente->contexto;
+        $codigo = $this->codigoUbicacion($pendiente);
 
-        if (! DB::table('sedes')->where('id_sede', $idSede)->exists()) {
-            throw ValidationException::withMessages(['nombre' => 'La sede de esta ubicación ya no existe en GAPTI.']);
+        if ($codigo === null && ! $request->filled('id_sede') && $pendiente->contexto !== null) {
+            $request->merge(['id_sede' => (int) $pendiente->contexto]);
         }
 
         $request->validate([
-            'nombre' => 'required|string|max:150',
-            'tipo'   => ['required', Rule::in(Ubicacion::TIPOS)],
-            'codigo' => 'nullable|string|max:50',
+            'id_sede' => ['required', 'integer', Rule::exists('sedes', 'id_sede')->where('estado', 'ACTIVO')],
+            'nombre'  => 'required|string|max:150',
+            'tipo'    => ['required', Rule::in(Ubicacion::TIPOS)],
+            'codigo'  => 'nullable|string|max:50',
         ], [
-            'nombre.required' => 'El nombre de la ubicación es obligatorio.',
-            'tipo.required'   => 'El tipo es obligatorio.',
-            'tipo.in'         => 'Tipo de ubicación no válido.',
+            'id_sede.required' => 'Elige la sede de la ubicación.',
+            'id_sede.exists'   => 'La sede elegida no existe o está inactiva.',
+            'nombre.required'  => 'El nombre de la ubicación es obligatorio.',
+            'tipo.required'    => 'El tipo es obligatorio.',
+            'tipo.in'          => 'Tipo de ubicación no válido.',
         ]);
 
         return Ubicacion::create([
-            'id_sede' => $idSede,
-            'nombre'  => trim($request->nombre),
-            'tipo'    => $request->tipo,
-            'codigo'  => $request->codigo ?: null,
-            'estado'  => 'ACTIVO',
+            'id_sede'     => (int) $request->id_sede,
+            'nombre'      => trim($request->nombre),
+            'tipo'        => $request->tipo,
+            'codigo'      => $request->codigo ?: null,
+            'codigo_siga' => $codigo,
+            'estado'      => 'ACTIVO',
         ])->id_ubicacion;
     }
 
