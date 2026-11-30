@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -636,7 +637,7 @@ class ActivoController extends Controller
             'numero_pecosa'       => 'nullable|string|max:60',
             'numero_orden_compra' => 'nullable|string|max:80',
             'fecha_alta_siga'     => 'nullable|date',
-            'estado_siga'         => 'nullable|in:NO_APLICA,PENDIENTE_ACTUALIZACION,REGISTRADO,OBSERVADO',
+            'estado_siga'         => ['nullable', Rule::in(array_keys(Activo::ESTADO_SIGA_LABELS))],
             'documentos'          => 'nullable|array',
             // Se valida por la EXTENSIÓN del archivo (fiable para .rar, cuyo MIME
             // no siempre detecta bien la regla mimes).
@@ -759,12 +760,7 @@ class ActivoController extends Controller
             ->orderBy('codigo_patrimonial')
             ->get();
 
-        $estadoSigaLabels = [
-            'NO_APLICA'               => 'No aplica',
-            'PENDIENTE_ACTUALIZACION' => 'Pendiente de actualización',
-            'REGISTRADO'              => 'Registrado',
-            'OBSERVADO'               => 'Observado',
-        ];
+        $estadoSigaLabels = Activo::ESTADO_SIGA_LABELS;
         $origenLabels = [
             'EXCEL'          => 'Excel',
             'MANUAL'         => 'Manual',

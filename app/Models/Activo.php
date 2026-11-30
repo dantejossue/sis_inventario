@@ -52,6 +52,15 @@ class Activo extends Model
         'DADO_DE_BAJA'     => 'Dado de baja',
     ];
 
+    /** Estado de la conciliación con SIGA (referencial; lo calcula siga:sync). */
+    public const ESTADO_SIGA_LABELS = [
+        'NO_APLICA'               => 'No aplica',
+        'PENDIENTE_ACTUALIZACION' => 'Pendiente de actualización',
+        'REGISTRADO'              => 'Registrado',
+        'OBSERVADO'               => 'Observado',
+        'BAJA_EN_SIGA'            => 'Dado de baja en SIGA: registrar la baja',
+    ];
+
     public function condicionLabel(): string
     {
         return self::CONDICION_LABELS[$this->condicion_actual] ?? (string) $this->condicion_actual;

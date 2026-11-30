@@ -255,6 +255,9 @@ $(function () {
     let detalle = '';
     if (sync.estado === 'COMPLETADO') {
       detalle = `${sync.filas_leidas} leídos · ${sync.activos_nuevos} nuevos · ${sync.activos_actualizados} actualizados · ${sync.valores_pendientes_nuevos} pendientes nuevos`;
+      if (sync.activos_baja_en_siga > 0) {
+        detalle += ` · ${sync.activos_baja_en_siga} dados de baja en SIGA sin registrar`;
+      }
     } else if (sync.estado === 'FALLIDO') {
       detalle = sync.error ?? '';
     }

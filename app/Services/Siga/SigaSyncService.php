@@ -49,6 +49,7 @@ class SigaSyncService
     private int $activosNuevos = 0;
     private int $activosActualizados = 0;
     private int $activosMarcadosPendiente = 0;
+    private int $activosBajaEnSiga = 0;
     private int $filasConError = 0;
 
     public function __construct(?SigaCorrespondenceResolver $resolver = null)
@@ -92,6 +93,7 @@ class SigaSyncService
             'activos_nuevos' => $this->activosNuevos,
             'activos_actualizados' => $this->activosActualizados,
             'activos_marcados_pendiente' => $this->activosMarcadosPendiente,
+            'activos_baja_en_siga' => $this->activosBajaEnSiga,
             'valores_pendientes_nuevos' => max(0, $pendientesDespues - $pendientesAntes),
             'pendientes_cerrados' => $pendientesCerrados,
             'filas_con_error' => $this->filasConError,
@@ -292,7 +294,7 @@ class SigaSyncService
             'condicion_actual' => $snapshotNuevo['condicion_actual_siga'] ?? 'BUENO',
             'situacion_actual' => $snapshotNuevo['situacion_actual_siga'],
             'origen_registro' => 'REGULARIZACION',
-            'estado_siga' => $this->estadoCatalogos($idCategoria, $idModelo),
+            'estado_siga' => $this->estadoCatalogos($idCategoria, $idModelo, $snapshotNuevo['situacion_actual_siga']),
         ]);
 
         $activo->marcarOrigenCondicion('REGULARIZACION', null, null, self::MOTIVO_HISTORIAL);
@@ -306,9 +308,14 @@ class SigaSyncService
     /**
      * OBSERVADO = visible pero con catálogos por resolver (categoría o modelo).
      * El modelo genérico conserva la marca, pero el modelo real sigue faltando.
+     * Un activo dado de baja no entra en esa lista de trabajo: ya no existe.
      */
-    private function estadoCatalogos(?int $idCategoria, ?int $idModelo): string
+    private function estadoCatalogos(?int $idCategoria, ?int $idModelo, ?string $situacion): string
     {
+        if ($situacion === 'DADO_DE_BAJA') {
+            return 'REGISTRADO';
+        }
+
         return ($idCategoria === null || $idModelo === null || $this->resolver->esModeloGenerico($idModelo))
             ? 'OBSERVADO'
             : 'REGISTRADO';
@@ -331,6 +338,10 @@ class SigaSyncService
      * - Si GAPTI y SIGA ya coinciden, no hay conflicto aunque ambos se movieran.
      * - Un PENDIENTE_ACTUALIZACION se mantiene hasta que GAPTI y SIGA vuelvan a
      *   coincidir; no se limpia solo en la corrida siguiente.
+     * - Una baja de SIGA nunca se aplica sola a un activo vigente en GAPTI: la
+     *   situación no se toca y el activo queda en BAJA_EN_SIGA (en cada
+     *   corrida, mientras SIGA lo tenga de baja y GAPTI no) hasta que la OTI
+     *   la registre en Bajas de Equipos. Tiene prioridad sobre un conflicto.
      */
     private function reconciliar(
         Activo $activo,
@@ -344,7 +355,14 @@ class SigaSyncService
         $hayConflicto = false;
         $hayDiferencia = false;
 
+        $bajaEnSiga = $snapshotNuevo['situacion_actual_siga'] === 'DADO_DE_BAJA'
+            && $activo->situacion_actual !== 'DADO_DE_BAJA';
+
         foreach (self::CAMPOS_CONCILIADOS as $campoGapti => $campoSiga) {
+            if ($bajaEnSiga && $campoGapti === 'situacion_actual') {
+                continue; // La baja la registra la OTI en Bajas de Equipos, no la sincronización.
+            }
+
             $valorGapti = $activo->{$campoGapti};
             $valorSigaNuevo = $snapshotNuevo[$campoSiga];
 
@@ -412,9 +430,11 @@ class SigaSyncService
 
         $conflictoPrevioAbierto = $activo->getOriginal('estado_siga') === 'PENDIENTE_ACTUALIZACION' && $hayDiferencia;
 
-        $activo->estado_siga = ($hayConflicto || $conflictoPrevioAbierto)
-            ? 'PENDIENTE_ACTUALIZACION'
-            : $this->estadoCatalogos($activo->id_categoria, $activo->id_modelo);
+        $activo->estado_siga = match (true) {
+            $bajaEnSiga => 'BAJA_EN_SIGA',
+            $hayConflicto || $conflictoPrevioAbierto => 'PENDIENTE_ACTUALIZACION',
+            default => $this->estadoCatalogos($activo->id_categoria, $activo->id_modelo, $activo->situacion_actual),
+        };
 
         if ($activo->isDirty('condicion_actual')) {
             $activo->marcarOrigenCondicion('REGULARIZACION', null, null, self::MOTIVO_HISTORIAL);
@@ -425,6 +445,10 @@ class SigaSyncService
         // Completa la ficha que falte (p. ej. activos de corridas anteriores o
         // cuya categoría se resolvió ahora); una ficha existente no se toca.
         $activo->asegurarFichaTecnica($this->valoresInicialesFicha($fila));
+
+        if ($bajaEnSiga) {
+            $this->activosBajaEnSiga++;
+        }
 
         if ($hayConflicto) {
             $this->activosMarcadosPendiente++;

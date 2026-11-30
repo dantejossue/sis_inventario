@@ -221,7 +221,9 @@ class BajaActivoController extends Controller
 
             $activo = $baja->activo;
             $this->situarActivo($activo, 'DADO_DE_BAJA');
-            $activo->update(['id_responsable_actual' => null]);
+            $activo->update(['id_responsable_actual' => null]
+                // La baja que SIGA había adelantado ya quedó registrada en GAPTI.
+                + ($activo->estado_siga === 'BAJA_EN_SIGA' ? ['estado_siga' => 'REGISTRADO'] : []));
         });
 
         AuditoriaCambio::registrar('BAJA', $baja->id_baja, 'EJECUTAR', null, [

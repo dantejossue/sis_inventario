@@ -32,6 +32,7 @@
       'PENDIENTE_ACTUALIZACION' => 'warning',
       'REGISTRADO' => 'success',
       'OBSERVADO' => 'danger',
+      'BAJA_EN_SIGA' => 'danger',
   ];
   // $iconoCategoria = [
   //     'LAPTOP' => 'bx-laptop',
@@ -350,7 +351,7 @@
                 <i class="bx bx-link me-2"></i>
                 <div>
                   <strong class="d-block">Estado SIGA</strong>
-                  <small>{{ $tipoLegible($activo->estado_siga) }}</small>
+                  <small>{{ \App\Models\Activo::ESTADO_SIGA_LABELS[$activo->estado_siga] ?? $tipoLegible($activo->estado_siga) }}</small>
                 </div>
               </div>
             </div>

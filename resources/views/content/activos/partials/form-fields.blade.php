@@ -518,11 +518,9 @@
               <select class="form-select @error('estado_siga') is-invalid @enderror" id="estado_siga"
                 name="estado_siga">
                 @php $es = old('estado_siga', $activo?->estado_siga ?? 'NO_APLICA'); @endphp
-                <option value="NO_APLICA" {{ $es === 'NO_APLICA' ? 'selected' : '' }}>No aplica</option>
-                <option value="PENDIENTE_ACTUALIZACION" {{ $es === 'PENDIENTE_ACTUALIZACION' ? 'selected' : '' }}>
-                  Pendiente de actualización</option>
-                <option value="REGISTRADO" {{ $es === 'REGISTRADO' ? 'selected' : '' }}>Registrado</option>
-                <option value="OBSERVADO" {{ $es === 'OBSERVADO' ? 'selected' : '' }}>Observado</option>
+                @foreach (\App\Models\Activo::ESTADO_SIGA_LABELS as $valor => $etiqueta)
+                  <option value="{{ $valor }}" @selected($es === $valor)>{{ $etiqueta }}</option>
+                @endforeach
               </select>
               <label>Estado SIGA (referencial)</label>
               @error('estado_siga')
