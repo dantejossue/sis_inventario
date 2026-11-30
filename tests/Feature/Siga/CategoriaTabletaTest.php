@@ -1,0 +1,105 @@
+<?php
+
+namespace Tests\Feature\Siga;
+
+use App\Models\ActivoTecnico;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\Concerns\EscenarioSiga;
+use Tests\TestCase;
+
+/**
+ * Categoría Tableta (SIGA 74-08-9493 TABLETA PAD) con ficha técnica
+ * (diagnóstico 2026-11-30, §4).
+ */
+class CategoriaTabletaTest extends TestCase
+{
+    use EscenarioSiga;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->crearCatalogosSiga();
+        DB::table('modelo')->insert(['id_marca' => $this->idMarca('LENOVO'), 'nombre' => 'TB330XU']);
+    }
+
+    private function filaTableta(array $valores = []): array
+    {
+        return $this->filaEspejo($valores + [
+            'familia_bien' => '9493',
+            'nombre_item' => 'TABLETA PAD',
+            'marca_nombre' => 'LENOVO',
+            'modelo' => 'TB330XU',
+        ]);
+    }
+
+    private function idTableta(): int
+    {
+        return (int) DB::table('categoria_activo')->where('nombre', 'Tableta')->value('id_categoria');
+    }
+
+    public function test_la_migracion_crea_tableta_con_ficha_tecnica(): void
+    {
+        $categoria = DB::table('categoria_activo')->where('nombre', 'Tableta')->sole();
+
+        $this->assertSame(1, (int) $categoria->requiere_ficha_tecnica);
+        $this->assertSame('ACTIVO', $categoria->estado);
+    }
+
+    public function test_un_bien_nuevo_de_la_familia_9493_se_crea_como_tableta_con_ficha(): void
+    {
+        $fila = $this->filaTableta();
+        $this->cargarEspejo($fila);
+        $this->sincronizar();
+
+        $activo = $this->activoSiga($fila);
+        $this->assertSame($this->idTableta(), $activo->id_categoria);
+        $this->assertSame('REGISTRADO', $activo->estado_siga);
+        $this->assertTrue(ActivoTecnico::where('id_activo', $activo->id_activo)->exists());
+        $this->assertSame(0, DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->count());
+    }
+
+    public function test_un_activo_existente_sin_categoria_la_recibe_con_su_ficha_y_el_pendiente_se_cierra(): void
+    {
+        // Como estaban los 28: la categoría no existía al crearlos.
+        DB::table('categoria_activo')->where('nombre', 'Tableta')->delete();
+        $fila = $this->filaTableta(['estado_actual' => 'N']); // DISPONIBLE
+        $this->cargarEspejo($fila);
+        $this->sincronizar();
+
+        $activo = $this->activoSiga($fila);
+        $this->assertNull($activo->id_categoria);
+        $this->assertSame('OBSERVADO', $activo->estado_siga);
+        $this->assertFalse(ActivoTecnico::where('id_activo', $activo->id_activo)->exists());
+        $this->assertSame(1, DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->where('estado', 'PENDIENTE')->count());
+
+        // Se vuelve a crear la categoría (lo que hace la migración en gapti).
+        $this->artisan('migrate:refresh', ['--path' => 'database/migrations/2026_11_30_000002_add_tableta_to_categoria_activo.php'])->assertSuccessful();
+        $resultado = $this->sincronizar();
+
+        $activo->refresh();
+        $this->assertSame($this->idTableta(), $activo->id_categoria);
+        $this->assertSame('REGISTRADO', $activo->estado_siga);
+        $this->assertSame('DISPONIBLE', $activo->situacion_actual, 'La situación no cambia.');
+        $ficha = ActivoTecnico::where('id_activo', $activo->id_activo)->sole();
+        $this->assertSame(ActivoTecnico::estadoOperativoPara('DISPONIBLE'), $ficha->estado_operativo);
+        $this->assertSame(1, $resultado['pendientes_cerrados']);
+        $this->assertSame('RESUELTO', DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->value('estado'));
+    }
+
+    public function test_una_categoria_puesta_a_mano_no_se_pisa(): void
+    {
+        $fila = $this->filaTableta();
+        $this->cargarEspejo($fila);
+        $this->sincronizar();
+
+        // Reclasificación manual (el caso DECO 01).
+        $activo = $this->activoSiga($fila);
+        $idMouse = $this->idCategoria('Mouse', false);
+        $activo->update(['id_categoria' => $idMouse]);
+        $this->sincronizar();
+
+        $this->assertSame($idMouse, $activo->refresh()->id_categoria);
+    }
+}
