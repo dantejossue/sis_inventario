@@ -59,7 +59,31 @@ class ActivoController extends Controller
             ->orderBy('nombre')
             ->get(['id_ubicacion', 'id_sede', 'nombre', 'tipo', 'codigo']);
 
-        return view('content.activos.index', compact('activos', 'colaboradores', 'ubicaciones'));
+        $kpis = static::kpisListado($activos);
+
+        return view('content.activos.index', compact('activos', 'kpis', 'colaboradores', 'ubicaciones'));
+    }
+
+    /**
+     * Cifras de las tarjetas del listado. "Total" cuenta solo los vigentes:
+     * los dados de baja son historia y el listado los oculta por defecto
+     * (diagnóstico 2026-11-30, §2).
+     *
+     * @param  \Illuminate\Support\Collection<int, array>  $activos  filas de formatActivo()
+     */
+    public static function kpisListado($activos): array
+    {
+        $porSituacion = collect($activos)->countBy('situacion_actual');
+
+        return [
+            'total'         => collect($activos)->count() - ($porSituacion['DADO_DE_BAJA'] ?? 0),
+            'disponible'    => $porSituacion['DISPONIBLE'] ?? 0,
+            'en_uso'        => $porSituacion['EN_USO'] ?? 0,
+            'prestamo'      => $porSituacion['EN_PRESTAMO'] ?? 0,
+            'mantenimiento' => $porSituacion['EN_MANTENIMIENTO'] ?? 0,
+            'observado'     => $porSituacion['OBSERVADO'] ?? 0,
+            'baja'          => $porSituacion['DADO_DE_BAJA'] ?? 0,
+        ];
     }
 
     private function catalogos(): array

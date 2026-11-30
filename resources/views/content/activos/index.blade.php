@@ -52,42 +52,36 @@
 
   @php
     $acts = collect($activos);
-    $kTotal = $acts->count();
-    $kDisponible = $acts->where('situacion_actual', 'DISPONIBLE')->count();
-    $kEnUso = $acts->where('situacion_actual', 'EN_USO')->count();
-    $kPrestamo = $acts->where('situacion_actual', 'EN_PRESTAMO')->count();
-    $kMantenimiento = $acts->where('situacion_actual', 'EN_MANTENIMIENTO')->count();
-    $kObservado = $acts->where('situacion_actual', 'OBSERVADO')->count();
-    $kBaja = $acts->where('situacion_actual', 'DADO_DE_BAJA')->count();
+    // Cifras calculadas en ActivoController::kpisListado(); "Total" no incluye las bajas.
     $kpiCards = [
         [
             'Total activos',
-            $kTotal,
+            $kpis['total'],
             'white',
             'primary',
             'bxs-devices',
-            $kDisponible . ' disponibles',
+            $kpis['disponible'] . ' disponibles',
             'text-primary',
             'todas',
         ],
-        ['En uso', $kEnUso, 'white', 'success', 'bxs-user-check', 'Asignados a responsable', 'text-success', 'EN_USO'],
+        ['En uso', $kpis['en_uso'], 'white', 'success', 'bxs-user-check', 'Asignados a responsable', 'text-success', 'EN_USO'],
         [
             'En préstamo',
-            $kPrestamo,
+            $kpis['prestamo'],
             'white',
             'warning',
             'bxs-time-five',
-            $kMantenimiento . ' en mantenimiento',
+            $kpis['mantenimiento'] . ' en mantenimiento',
             'text-warning',
             'EN_PRESTAMO',
         ],
         [
             'Observados',
-            $kObservado,
+            $kpis['observado'],
             'white',
             'danger',
             'bxs-error-circle',
-            $kBaja . ' dados de baja',
+            $kpis['baja'] . ' dados de baja',
             'text-danger',
             'OBSERVADO',
         ],
@@ -105,7 +99,13 @@
               <div>
                 <span class="fw-bold d-block mb-1">{{ $titulo }}</span>
                 <h3 class="card-title mb-2 fw-bold">{{ $valor }}</h3>
-                <small class="{{ $subClass }} fw-semibold">{{ $sub }}</small>
+                @if ($filtro === 'OBSERVADO')
+                  {{-- Clic en el subtítulo: muestra los dados de baja (ocultos por defecto). --}}
+                  <small class="{{ $subClass }} fw-semibold text-decoration-underline kpi-ver-bajas"
+                    title="Ver dados de baja">{{ $sub }}</small>
+                @else
+                  <small class="{{ $subClass }} fw-semibold">{{ $sub }}</small>
+                @endif
               </div>
               <div class="rounded-5 bg-label-{{ $color }}  p-2 d-flex align-items-center justify-content-center"
                 style="width:55px; height:55px;">
@@ -195,6 +195,25 @@
           <button class="btn btn-outline-secondary w-100" id="filtro-reset" title="Limpiar filtros">
             <i class="bx bx-reset"></i>
           </button>
+        </div>
+
+        <div class="col-lg-3 col-md-6">
+          <label class="form-label">Estado SIGA</label>
+          <select class="form-select" id="filtro-estado-siga">
+            <option value="">Todos</option>
+            @foreach (\App\Models\Activo::ESTADO_SIGA_LABELS as $code => $label)
+              <option value="{{ $code }}">{{ $label }}</option>
+            @endforeach
+          </select>
+        </div>
+
+        <div class="col-lg-3 col-md-6 d-flex align-items-end">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="filtro-ver-bajas">
+            <label class="form-check-label" for="filtro-ver-bajas">
+              Ver dados de baja <span class="text-muted">({{ $kpis['baja'] }})</span>
+            </label>
+          </div>
         </div>
 
       </div>

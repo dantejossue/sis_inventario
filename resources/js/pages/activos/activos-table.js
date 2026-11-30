@@ -321,18 +321,34 @@ $(function () {
     if (sede && row.sede_nombre !== sede) return false;
     const sit = $('#filtro-situacion').val();
     if (sit && row.situacion_actual !== sit) return false;
+    // Los dados de baja se ocultan salvo que se pidan (casilla o filtro de situación).
+    if (row.situacion_actual === 'DADO_DE_BAJA' && sit !== 'DADO_DE_BAJA' && !$('#filtro-ver-bajas').is(':checked')) {
+      return false;
+    }
+    const estadoSiga = $('#filtro-estado-siga').val();
+    if (estadoSiga && row.estado_siga !== estadoSiga) return false;
     const con = $('#filtro-condicion').val();
     if (con && row.condicion_actual !== con) return false;
     return true;
   });
 
-  $('#filtro-responsable, #filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion').on('change', () =>
-    window.tablaActivos.draw()
-  );
+  $(
+    '#filtro-responsable, #filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion, #filtro-estado-siga, #filtro-ver-bajas'
+  ).on('change', () => window.tablaActivos.draw());
   $('#filtro-reset').on('click', function () {
-    $('#filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion').val('');
+    $('#filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion, #filtro-estado-siga').val('');
+    $('#filtro-ver-bajas').prop('checked', false);
     $('#filtro-responsable').val('').trigger('change');
     window.tablaActivos.search('').draw();
+  });
+
+  // Subtítulo "N dados de baja": muestra solo los dados de baja.
+  $(document).on('click', '.kpi-ver-bajas', function (e) {
+    e.stopPropagation();
+    $('#filtro-ver-bajas').prop('checked', true);
+    $('#filtro-situacion').val('DADO_DE_BAJA');
+    window.tablaActivos.draw();
+    document.getElementById('miTablaActivos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   // KPI cards: clic filtra por situación.
