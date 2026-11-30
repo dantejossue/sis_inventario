@@ -22,8 +22,15 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
-        <!-- <env name="DB_CONNECTION" value="sqlite"/> -->
-        <!-- <env name="DB_DATABASE" value=":memory:"/> -->
+        <!-- Las pruebas usan su propia BD MySQL (no SQLite: hay migraciones con
+             ALTER ... ENUM, columnas generadas y UPDATE ... JOIN). force="true"
+             evita que una variable del entorno las devuelva a gapti; además
+             tests/TestCase.php aborta si la BD activa no termina en _test. -->
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_DATABASE" value="gapti_test" force="true"/>
+        <!-- Ningún test lee el SIGA real ni manda alertas. -->
+        <env name="SIGA_DB_DATABASE" value="siga_no_usar_en_tests" force="true"/>
+        <env name="SIGA_SYNC_ALERT_EMAIL" value="" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
