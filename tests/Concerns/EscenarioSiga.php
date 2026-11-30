@@ -1,0 +1,135 @@
+<?php
+
+namespace Tests\Concerns;
+
+use App\Models\Activo;
+use App\Services\Siga\SigaSyncService;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Arma en gapti_test un escenario mínimo para probar la integración SIGA:
+ * catálogos de GAPTI, filas en la tabla espejo y corridas de siga:sync.
+ * Usar junto con RefreshDatabase.
+ */
+trait EscenarioSiga
+{
+    /** codigo_siga_sede de la sede creada por crearCatalogosSiga(): SEDE 1, PLIEGO 547. */
+    protected int $idSedePrincipal;
+
+    protected int $idUbicacionA;
+
+    protected int $idUbicacionB;
+
+    protected int $idColaborador;
+
+    private int $siguienteSecuencia = 1;
+
+    /**
+     * Sede (SEDE 1 / PLIEGO 547), dos ubicaciones, la categoría CPU, la marca HP
+     * con un modelo real y un colaborador con DNI 00012345.
+     */
+    protected function crearCatalogosSiga(): void
+    {
+        $this->idSedePrincipal = $this->crearSede('SEDE PRINCIPAL', '1-547');
+        $this->idUbicacionA = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA A');
+        $this->idUbicacionB = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA B');
+
+        // Las migraciones ya siembran algunas categorías y marcas.
+        $this->idCategoria('CPU');
+        DB::table('modelo')->insert(['id_marca' => $this->idMarca('HP'), 'nombre' => 'PRODESK 400']);
+
+        $this->idColaborador = $this->crearColaborador('00012345');
+    }
+
+    /** id de la categoría; la crea si las migraciones no la sembraron. */
+    protected function idCategoria(string $nombre, bool $requiereFicha = true): int
+    {
+        return DB::table('categoria_activo')->where('nombre', $nombre)->value('id_categoria')
+            ?? DB::table('categoria_activo')->insertGetId(['nombre' => $nombre, 'requiere_ficha_tecnica' => $requiereFicha]);
+    }
+
+    /** id de la marca; la crea si las migraciones no la sembraron. */
+    protected function idMarca(string $nombre): int
+    {
+        return DB::table('marca')->where('nombre', $nombre)->value('id_marca')
+            ?? DB::table('marca')->insertGetId(['nombre' => $nombre]);
+    }
+
+    protected function crearSede(string $nombre, string $codigoSigaSede): int
+    {
+        return DB::table('sedes')->insertGetId(['nombre_sede' => $nombre, 'codigo_siga_sede' => $codigoSigaSede]);
+    }
+
+    protected function crearUbicacion(int $idSede, string $nombre, array $extra = []): int
+    {
+        return DB::table('ubicaciones')->insertGetId(['id_sede' => $idSede, 'nombre' => $nombre] + $extra);
+    }
+
+    protected function crearColaborador(string $dni): int
+    {
+        return DB::table('colaboradores')->insertGetId([
+            'nro_documento' => $dni,
+            'per_nombre' => 'PERSONA',
+            'per_apepat' => 'DE PRUEBA',
+        ]);
+    }
+
+    /**
+     * Fila del espejo con valores que resuelven todo contra crearCatalogosSiga():
+     * CPU HP PRODESK 400, en uso, bueno, en OFICINA A, a cargo del DNI 00012345.
+     */
+    protected function filaEspejo(array $valores = []): array
+    {
+        $secuencia = $valores['secuencia'] ?? $this->siguienteSecuencia++;
+
+        return $valores + [
+            'sec_ejec' => 1372,
+            'tipo_modalidad' => 1,
+            'secuencia' => $secuencia,
+            'codigo_activo' => sprintf('74089950%04d', $secuencia),
+            'nro_serie' => 'SERIE-' . $secuencia,
+            'caracteristicas' => 'CPU DE PRUEBA',
+            'grupo_bien' => '74',
+            'clase_bien' => '08',
+            'familia_bien' => '9950',
+            'item_bien' => '0001',
+            'nombre_item' => 'UNIDAD CENTRAL DE PROCESO - CPU',
+            'marca_nombre' => 'HP',
+            'modelo' => 'PRODESK 400',
+            'estado' => '1',
+            'estado_actual' => 'S',
+            'estado_conserv' => '1',
+            'empleado_final' => '00012345',
+            'tipo_ubicac' => 100,
+            'cod_ubicac' => '1',
+            'ubicac_fisica' => 'OFICINA A',
+            'sede' => 1,
+            'pliego' => '547',
+            'extraido_en' => now(),
+        ];
+    }
+
+    /** Reemplaza el espejo completo, como hace siga:extraer. */
+    protected function cargarEspejo(array ...$filas): void
+    {
+        DB::table('siga_patrimonio_ti')->delete();
+        DB::table('siga_patrimonio_ti')->insert($filas);
+    }
+
+    protected function sincronizar(): array
+    {
+        return (new SigaSyncService())->ejecutar();
+    }
+
+    protected function activoSiga(array $fila): Activo
+    {
+        return Activo::withTrashed()
+            ->where('codigo_siga', "{$fila['sec_ejec']}-{$fila['tipo_modalidad']}-{$fila['secuencia']}")
+            ->firstOrFail();
+    }
+
+    protected function snapshotDe(Activo $activo): object
+    {
+        return DB::table('siga_asset_snapshots')->where('id_activo', $activo->id_activo)->first();
+    }
+}

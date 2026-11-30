@@ -194,16 +194,43 @@ class SigaSyncService
         }
 
         $snapshotAnterior = $snapshots->get($activo->id_activo);
+        $snapshotAGuardar = $this->conservarLineaBase($snapshotNuevo, $snapshotAnterior);
 
         // Un activo dado de baja lógica en GAPTI no se toca; solo se refresca su snapshot.
         if ($activo->trashed()) {
-            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, $snapshotAnterior);
+            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotAGuardar, $datos, $hash, $snapshotAnterior);
 
             return;
         }
 
+        // La conciliación ve el NULL tal cual ("SIGA no trae dato resoluble");
+        // el snapshot, en cambio, guarda la línea base conservada.
         $this->reconciliar($activo, $snapshotAnterior, $snapshotNuevo, $idCategoria, $idModelo, $fila);
-        $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, $snapshotAnterior);
+        $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotAGuardar, $datos, $hash, $snapshotAnterior);
+    }
+
+    /**
+     * Un valor que SIGA trae pero GAPTI no pudo resolver (NULL: ubicación sin
+     * correspondencia, DNI sin colaborador, estado de conservación desconocido)
+     * no borra la línea base: se conserva el del snapshot anterior. Si se
+     * guardara el NULL, cuando el valor se resolviera en una corrida posterior
+     * la conciliación lo leería como "SIGA cambió" y, si GAPTI tiene un valor,
+     * como un conflicto que no existe. raw_siga/hash_siga sí guardan lo que
+     * SIGA trajo de verdad.
+     */
+    private function conservarLineaBase(array $snapshotNuevo, ?object $anterior): array
+    {
+        if ($anterior === null) {
+            return $snapshotNuevo;
+        }
+
+        foreach ($snapshotNuevo as $campo => $valor) {
+            if ($valor === null) {
+                $snapshotNuevo[$campo] = $anterior->{$campo};
+            }
+        }
+
+        return $snapshotNuevo;
     }
 
     private function crearActivo(
@@ -268,8 +295,11 @@ class SigaSyncService
      * - Sin snapshot previo (primera corrida sobre un activo que ya existía en
      *   GAPTI) no hay contra qué comparar: solo se completan los campos vacíos
      *   y el snapshot queda como línea base. Nunca se pisa lo cargado a mano.
+     * - Un campo sin línea base (snapshot anterior en NULL, p. ej. guardado
+     *   antes de que existiera conservarLineaBase) se trata igual: se respeta
+     *   GAPTI, no hay conflicto y el valor de SIGA queda como nueva línea base.
      * - Un valor de SIGA que no se pudo resolver (NULL) nunca reemplaza un
-     *   valor existente en GAPTI.
+     *   valor existente en GAPTI ni la línea base del snapshot.
      * - Si GAPTI y SIGA ya coinciden, no hay conflicto aunque ambos se movieran.
      * - Un PENDIENTE_ACTUALIZACION se mantiene hasta que GAPTI y SIGA vuelvan a
      *   coincidir; no se limpia solo en la corrida siguiente.
@@ -303,8 +333,8 @@ class SigaSyncService
                 continue;
             }
 
-            if ($snapshotAnterior === null) {
-                $hayDiferencia = true; // Línea base: se respeta GAPTI.
+            if ($snapshotAnterior === null || $snapshotAnterior->{$campoSiga} === null) {
+                $hayDiferencia = true; // Sin línea base para este campo: se respeta GAPTI.
                 continue;
             }
 
