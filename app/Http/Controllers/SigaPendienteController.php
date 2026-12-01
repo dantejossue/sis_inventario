@@ -12,9 +12,11 @@ use App\Models\Modelo;
 use App\Models\SigaPendiente;
 use App\Models\Ubicacion;
 use App\Services\Siga\SigaCorrespondenceResolver;
+use App\Services\Siga\SigaEspejo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -97,6 +99,8 @@ class SigaPendienteController extends Controller
         $espejoExtraidoEn = DB::table('siga_patrimonio_ti')->max('extraido_en');
         // La copia se renueva cada noche; si tiene más de un día, la tarea programada no está corriendo.
         $espejoDesactualizado = $espejoExtraidoEn && now()->diffInHours($espejoExtraidoEn, true) > 26;
+        // Última copia de SIGA rechazada por la validación (se borra con la siguiente aceptada).
+        $rechazoEspejo = Cache::get(SigaEspejo::CACHE_ULTIMO_RECHAZO);
 
         $categorias        = CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre']);
         $iconosCategoria   = CategoriaActivo::ICONOS;
@@ -105,7 +109,7 @@ class SigaPendienteController extends Controller
 
         return view('content.siga.pendientes.index', compact(
             'pendientes', 'conteos', 'pendientesPorTipo', 'tipo', 'estado', 'buscar',
-            'marcasContexto', 'sedesContexto', 'sedes', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado',
+            'marcasContexto', 'sedesContexto', 'sedes', 'destinos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado', 'rechazoEspejo',
             'categorias', 'iconosCategoria', 'tiposUbicacion', 'tiposColaborador'
         ));
     }

@@ -3,26 +3,21 @@
 namespace App\Services\Siga;
 
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
- * Paso 1 de la integración SIGA -> GAPTI: copia los bienes TI de SIGA (SQL
- * Server, solo lectura) a la tabla espejo siga_patrimonio_ti de MySQL.
+ * Paso 1 de la integración SIGA -> GAPTI: lee los bienes TI de SIGA (SQL
+ * Server, solo lectura) y entrega la copia a SigaEspejo, que la valida y
+ * reemplaza la tabla espejo siga_patrimonio_ti de MySQL.
  *
  * Copia los datos tal cual, sin reglas de GAPTI: qué categoría, condición o
  * situación les corresponde se decide en la conciliación (siga:sync). Lo único
- * que se filtra aquí es qué bienes de SIGA son TI.
- *
- * La tabla se reemplaza completa en una transacción: quien la lee ve la copia
- * anterior o la nueva, nunca una a medias. Si SIGA no devuelve filas, el
- * espejo no se toca (una consulta vacía es casi seguro un error de conexión o
- * de base de datos, no un SIGA sin bienes).
+ * que se filtra aquí es qué bienes de SIGA son TI. La validación (copia no
+ * vacía, columnas, SBN, duplicados, umbral) vive en SigaEspejoValidador para
+ * que la reutilice un extractor externo.
  */
 class SigaExtractor
 {
-    private const TABLA = 'siga_patrimonio_ti';
-
-    private const FILAS_POR_INSERT = 500;
+    public function __construct(private readonly SigaEspejo $espejo) {}
 
     private const QUERY = <<<'SQL'
         SELECT
@@ -104,39 +99,23 @@ class SigaExtractor
         SQL;
 
     /**
-     * @return array{filas: int, segundos_lectura: float, segundos_escritura: float}
+     * @return array{filas: int, filas_anteriores: int, segundos_lectura: float, segundos_escritura: float, umbral_forzado: bool}
      *
-     * @throws RuntimeException si SIGA no devuelve filas.
+     * @throws SigaEspejoRechazado si la copia no pasa la validación (el espejo no se toca).
      */
-    public function ejecutar(): array
+    public function ejecutar(bool $forzarUmbral = false): array
     {
         $inicio = microtime(true);
-        $filas = DB::connection('siga')->select(self::QUERY);
-        $segundosLectura = microtime(true) - $inicio;
+        $filas = $this->leer();
+        $segundosLectura = round(microtime(true) - $inicio, 1);
 
-        if ($filas === []) {
-            throw new RuntimeException('SIGA no devolvió ningún bien TI; el espejo se dejó como estaba.');
-        }
+        return ['segundos_lectura' => $segundosLectura]
+            + $this->espejo->reemplazar($filas, $forzarUmbral, 'siga:extraer');
+    }
 
-        $extraidoEn = now();
-        $registros = array_map(
-            fn (object $fila): array => (array) $fila + ['extraido_en' => $extraidoEn],
-            $filas,
-        );
-
-        $inicio = microtime(true);
-        DB::transaction(function () use ($registros): void {
-            DB::table(self::TABLA)->delete();
-
-            foreach (array_chunk($registros, self::FILAS_POR_INSERT) as $bloque) {
-                DB::table(self::TABLA)->insert($bloque);
-            }
-        });
-
-        return [
-            'filas' => count($registros),
-            'segundos_lectura' => round($segundosLectura, 1),
-            'segundos_escritura' => round(microtime(true) - $inicio, 1),
-        ];
+    /** @return list<object> filas de SIGA con las columnas del espejo */
+    protected function leer(): array
+    {
+        return DB::connection('siga')->select(self::QUERY);
     }
 }

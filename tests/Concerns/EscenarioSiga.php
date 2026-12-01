@@ -137,6 +137,19 @@ trait EscenarioSiga
         return ['tipo_ubicac' => (int) $tipo, 'cod_ubicac' => $cod, 'ubicac_fisica' => $texto];
     }
 
+    /**
+     * Fila como la entrega quien lee SIGA (siga:extraer o un extractor
+     * externo): todas las columnas del espejo salvo codigo_siga y extraido_en.
+     */
+    protected function filaSigaCompleta(array $valores = []): array
+    {
+        $columnas = array_fill_keys((new \App\Services\Siga\SigaEspejoValidador())->columnasEsperadas(), null);
+        $fila = $this->filaEspejo($valores);
+        unset($fila['extraido_en']);
+
+        return array_replace($columnas, $fila);
+    }
+
     /** Reemplaza el espejo completo, como hace siga:extraer. */
     protected function cargarEspejo(array ...$filas): void
     {

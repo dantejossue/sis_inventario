@@ -43,6 +43,12 @@
       <div class="mb-2">
         <span class="text-muted">Copia de SIGA del:</span>
         <span class="fw-semibold {{ $espejoDesactualizado ? 'text-warning' : '' }}">{{ $espejoExtraidoEn ? \Illuminate\Support\Carbon::parse($espejoExtraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
+        @if ($rechazoEspejo)
+          <div class="text-danger" title="{{ $rechazoEspejo['resumen'] }}">
+            <i class="bx bx-error"></i> La copia de SIGA del {{ \Illuminate\Support\Carbon::parse($rechazoEspejo['fecha'])->format('d/m/Y H:i') }}
+            se rechazó ({{ implode(', ', $rechazoEspejo['reglas']) }}); el espejo quedó como estaba. Detalle en storage/logs/laravel.log.
+          </div>
+        @endif
         @if ($espejoDesactualizado)
           <div class="text-warning">
             <i class="bx bx-error-circle"></i> La copia no se actualiza hace más de un día: revisa la tarea programada.
