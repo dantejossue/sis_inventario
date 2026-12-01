@@ -331,6 +331,10 @@ $(function () {
     return true;
   });
 
+  // La tabla ya se dibujó al crearse (antes de registrar este filtro): sin este
+  // redibujo, "Vigentes (sin bajas)" no se aplica al entrar y se ven las bajas.
+  window.tablaActivos.draw();
+
   $(
     '#filtro-responsable, #filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion, #filtro-estado-siga'
   ).on('change', () => window.tablaActivos.draw());
