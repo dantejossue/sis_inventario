@@ -3,11 +3,12 @@
 GAPTI registra la actividad real de los activos TI (movimientos, mantenimientos,
 bajas). SIGA es la referencia patrimonial: la integración **concilia**, no
 reemplaza. Este documento describe cómo funciona después de la fase 1
-(2026-11-30/12-01); el diagnóstico que la motivó está en
+(2026-11-30/12-01) y la fase 2 (2026-12-01, separación de Categoría, Marca y
+Modelo, §10); el diagnóstico que las motivó está en
 `docs/diagnostico-siga-2026-11-30.md`.
 
-- **Código patrimonial = código SBN** (`SIG_PATRIMONIO.CODIGO_ACTIVO`, 12 dígitos). Es el único código patrimonial.
-- **`codigo_siga`** = `SEC_EJEC-TIPO_MODALIDAD-SECUENCIA`: solo el código de registro del bien en SIGA.
+- **Código patrimonial = código SBN** (`SIG_PATRIMONIO.CODIGO_ACTIVO`, 12 dígitos). Es el único código patrimonial; obligatorio y validado con `^[0-9]{12}$` (`Activo::FORMATO_SBN`).
+- **`codigo_siga`** = `SEC_EJEC-TIPO_MODALIDAD-SECUENCIA`: solo el código de registro del bien en SIGA. Único en `activo` (`activo_codigo_siga_unique`).
 
 ## 1. Flujo
 
@@ -27,9 +28,10 @@ activo  +  siga_asset_snapshots (lo último que dijo SIGA)  +  siga_pendientes (
 | Validación | `app/Services/Siga/SigaEspejoValidador.php` | Revisa la copia completa (§5). No sabe de dónde vienen las filas. |
 | Escritura del espejo | `app/Services/Siga/SigaEspejo.php` | Valida y, solo si todo pasa, reemplaza la tabla en una transacción. La usará también el endpoint del extractor externo. |
 | Conciliación | `app/Services/Siga/SigaSyncService.php` | Lee solo el espejo; crea o concilia cada activo; marca desaparecidos; cierra pendientes. |
-| Correspondencias | `app/Services/Siga/SigaCorrespondenceResolver.php` | Traduce marca, modelo, categoría, ubicación y responsable a ids de GAPTI. |
+| Correspondencias | `app/Services/Siga/SigaCorrespondenceResolver.php` | Traduce marca, modelo, categoría, ubicación y responsable a ids de GAPTI. Un modelo solo se devuelve si es de la marca resuelta. |
 | Reglas | `app/Services/Siga/SigaReglas.php` | Familia SIGA → categoría; estado de conservación → condición; estado → situación. |
 | Candado y log | `app/Services/Siga/SigaSyncRunner.php` | Evita corridas simultáneas (`Cache::lock('siga:sync')`) y registra cada corrida en `siga_sync_logs`. |
+| Motivo del estado | `app/Support/EstadoSiga.php` | Explica el `estado_siga` de un activo (qué falta, qué campo choca, cuándo se vio por última vez) para la ficha, el formulario y el listado. |
 
 **Cuándo corre** (estado actual del código; lo decidido para desarrollo y producción está en §9)
 
@@ -53,18 +55,20 @@ Para ubicación, responsable, condición y situación se comparan tres valores: 
 | Cambiaron los dos, distinto | Conflicto: `estado_siga = PENDIENTE_ACTUALIZACION`; GAPTI no se pisa. Se mantiene hasta que coincidan. |
 | SIGA da de baja un activo vigente en GAPTI | **No se aplica**: ver §4. |
 
-Categoría y modelo: solo se completan si están vacíos (el modelo genérico "SIN MODELO" cuenta como vacío). Una categoría puesta a mano nunca se pisa.
+Categoría, marca y modelo (catálogos, §10): solo se completan si están vacíos y nunca generan conflicto. Una categoría o marca puesta a mano nunca se pisa. El modelo solo se completa si es de la marca que queda en el activo. Ya no existe el modelo de relleno "SIN MODELO": sin modelo utilizable en SIGA (vacío, "S/M") el activo queda con su marca y sin modelo; un modelo que no está en el catálogo queda como pendiente MODELO.
 
-**`estado_siga`** (en orden de prioridad):
+**`estado_siga`** (en orden de prioridad). Lo calcula `siga:sync`; el formulario lo muestra de solo lectura con su motivo (`App\Support\EstadoSiga`), igual que la ficha y el listado (badge "SIGA: …" con el motivo al pasar el mouse).
 
-| Valor | Cuándo |
-|---|---|
-| `NO_ENCONTRADO_EN_SIGA` | El bien ya no está en el espejo (§5). |
-| `BAJA_EN_SIGA` | SIGA lo tiene de baja y GAPTI no (§4). |
-| `PENDIENTE_ACTUALIZACION` | Conflicto real entre GAPTI y SIGA. |
-| `OBSERVADO` | Vigente con catálogo por resolver: sin categoría, sin modelo o con "SIN MODELO". |
-| `REGISTRADO` | Todo resuelto. **Los dados de baja cuentan siempre como REGISTRADO.** |
-| `NO_APLICA` | Activo sin relación con SIGA. |
+| Valor | Etiqueta | Cuándo | Motivo que se muestra |
+|---|---|---|---|
+| `NO_ENCONTRADO_EN_SIGA` | No encontrado en SIGA | El bien ya no está en el espejo (§5). | Fecha en que se vio por última vez. |
+| `BAJA_EN_SIGA` | Dado de baja en SIGA: registrar la baja | SIGA lo tiene de baja y GAPTI no (§4). | Enlace a Bajas de Equipos. |
+| `PENDIENTE_ACTUALIZACION` | Pendiente de actualización | Conflicto real entre GAPTI y SIGA. | Campos que difieren, con el valor de GAPTI y el de SIGA. |
+| `OBSERVADO` | **Datos incompletos** | Vigente **sin categoría o sin marca**. El modelo es opcional: uno sin resolver deja su pendiente MODELO pero no cambia el estado. | "Falta: marca" / "Falta: categoría". |
+| `REGISTRADO` | Registrado | Vigente con categoría y marca. **Los dados de baja cuentan siempre como REGISTRADO.** | — |
+| `NO_APLICA` | No aplica | Activo sin relación con SIGA. | — |
+
+El valor interno `OBSERVADO` se rotula "Datos incompletos" para no confundirlo con la **situación** Observado (propuesta de baja en curso), que es otra cosa.
 
 Un activo con borrado lógico (`deleted_at`) no se toca: solo se refresca su snapshot.
 
@@ -107,13 +111,21 @@ En SIGA el ambiente se identifica por `TIPO_UBICAC + COD_UBICAC` (PK de `SIG_UBI
 
 Un rechazo: `siga:extraer` termina con error (y `siga:sync --extraer` no concilia), queda en `storage/logs/laravel.log`, se envía la salida a `SIGA_SYNC_ALERT_EMAIL` si está configurado, y la pantalla de pendientes muestra el aviso hasta la siguiente copia aceptada.
 
-## 6. Formulario de edición de activos
+## 6. Formulario de activos e importación Excel
 
+- **Categoría → marca → modelo** (en cascada): la categoría es obligatoria y la decide el activo (elegir un modelo no la cambia); la marca es obligatoria, salvo en el activo que ya no la tenía (SIGA sin marca); el modelo es opcional y solo se ofrecen los de la marca elegida, primero los que sugieren la categoría del activo.
+- **Código patrimonial**: SBN de 12 dígitos. En un activo de SIGA es de **solo lectura** (lo asigna SIGA y `siga:sync` lo usa para encontrar el bien si no encuentra su `codigo_siga`); lo enviado se ignora.
+- **Código SIGA**: no puede repetirse.
+- **Estado SIGA**: de solo lectura, con su motivo (§2).
 - **Código interno**: si falta, se genera al crear el activo: `TI-` + `id_activo` con 6 dígitos (`TI-032850`); si ese código ya existe, se agrega `-2`, `-3`… Opcional al crear, obligatorio al editar.
 - **Número de serie**: normalización y lista de series no válidas en `App\Support\NumeroSerie` (vacía, `S/N`, `SN`, `SIN SERIE`, `-`, `0`, `S/S`). En activos de SIGA la serie no es obligatoria ni única; si otro activo tiene la misma serie normalizada y válida, se **avisa** (al abrir la edición y al guardar), sin bloquear: hay kits y combos que comparten serie.
-- **Categoría**: al editar, el activo conserva su categoría; solo toma la del modelo si se elige otro modelo con categoría o si no tenía.
-- **Ficha técnica**: editar nunca la borra.
-- **Modelo**: obligatorio, salvo para el activo que ya no tenía modelo (SIGA sin marca).
+- **Ficha técnica**: se muestra según la categoría del activo; editar nunca la borra, aunque la categoría deje de requerirla.
+
+**Importación Excel** (misma lógica): columnas `CATEGORIA` y `MARCA` obligatorias, `MODELO` opcional y de esa marca; `CODIGO_PATRIMONIAL` validado como SBN; `CODIGO_INTERNO` opcional (se genera); `NUMERO_SERIE` obligatoria salvo si la fila trae `CODIGO_SIGA`; una serie repetida **se importa con aviso**; un `CODIGO_SIGA` repetido se rechaza. La plantilla trae el desplegable de categorías (hoja oculta `Listas`), SBN y DNI como texto, y en *Instrucciones* las categorías, marcas y marca/modelo con su categoría sugerida.
+
+**Exportación Excel**: categoría y marca del activo; modelo opcional.
+
+**Diferencia que queda**: en el formulario, un activo **manual** (sin `codigo_siga`) todavía exige una serie no repetida; la importación solo avisa.
 
 ## 7. Casos de prueba
 
@@ -131,15 +143,20 @@ Las pruebas corren sobre la BD **`gapti_test`** (`phpunit.xml`); `tests/TestCase
 | `tests/Feature/ListadoActivosTest.php` | KPI sin bajas y filtros del listado. |
 | `tests/Feature/Siga/BienesDesaparecidosTest.php` | `NO_ENCONTRADO_EN_SIGA`. |
 | `tests/Feature/Siga/SigaEspejoValidadorTest.php`, `SigaEspejoTest.php` | Validación del espejo, umbral, `--forzar-umbral`, aviso de rechazo. |
-| `tests/Feature/Activos/CodigoInternoTest.php`, `tests/Unit/NumeroSerieTest.php`, `tests/Feature/Activos/EditarActivoSigaTest.php` | Formulario de edición: código interno, serie, modelo, categoría y ficha. |
+| `tests/Feature/Activos/CodigoInternoTest.php`, `tests/Unit/NumeroSerieTest.php`, `tests/Feature/Activos/EditarActivoSigaTest.php` | Formulario de edición: código interno, serie, categoría, marca, modelo, ficha y SBN de solo lectura. |
+| `tests/Feature/Activos/RegistrarActivoTest.php` | Alta en cascada, SBN de 12 dígitos, `codigo_siga` único. |
+| `tests/Feature/Activos/ExcelActivosTest.php` | Importación (CATEGORIA/MARCA/MODELO, SBN, avisos de serie, `CODIGO_SIGA` repetido), plantilla y exportación. |
+| `tests/Feature/Catalogos/MarcaDelActivoTest.php` | FK compuesta, CHECK, RESTRICT, unicidad del modelo por marca y de `codigo_siga`. |
+| `tests/Feature/Catalogos/PantallasConMarcaTest.php` | Pantallas con marca sin modelo y reglas del catálogo de modelos. |
+| `tests/Feature/Siga/MarcaSigaTest.php` | Sync sin relleno, conciliación de marca/modelo, REGISTRADO = categoría + marca, GCS. |
+| `tests/Feature/Siga/MotivoEstadoSigaTest.php` | Motivo del Estado SIGA en ficha, formulario y listado; el formulario no lo cambia. |
 
 ```bash
 php artisan test
 ```
 
-## 8. Pendiente (fase 2 en adelante)
+## 8. Pendiente
 
-- Separación Categoría / Marca / Modelo (y abrir el modelo opcional a todos los activos).
 - Endpoint que reciba la copia desde un extractor externo (usará `SigaEspejo::reemplazar`) y el resto de la arquitectura de producción decidida en §9.
 - Servidor Docker: variables `MAIL_*` en `compose.yaml` y los 12 hallazgos de seguridad. (Con lo decidido en §9, el servidor de GAPTI no necesita `sqlsrv` ni `SIGA_*`: no se conecta al SIGA.)
 - Verificación en campo y QR (3 731 activos sin `qr_token`).
@@ -184,3 +201,30 @@ Implica, al implementarlo: separar la programación por entorno (en producción 
 - Hoy el botón **Sincronizar ahora** solo concilia el espejo que ya hay.
 - Como en producción GAPTI no lee el SIGA, un botón que traiga datos frescos **no puede extraer directamente**: debería dejar una **solicitud** que el extractor revise y atienda en su siguiente consulta (o un mecanismo equivalente).
 - Se evalúa en la fase 3.
+
+## 10. Fase 2: Categoría, Marca y Modelo separados (2026-12-01)
+
+**Modelo de datos** (migración `2026_12_01_000001_separar_marca_de_modelo`):
+
+- `activo.id_marca` es un dato propio del activo (FK a `marca`).
+- `activo.id_modelo` es opcional y, si existe, debe ser de esa marca: FK compuesta `activo(id_modelo, id_marca) → modelo(id_modelo, id_marca)` (requiere `UNIQUE modelo(id_modelo, id_marca)`) más `CHECK (id_modelo IS NULL OR id_marca IS NOT NULL)`. Las FK son **RESTRICT** (MySQL no admite un CHECK sobre columnas con FK en CASCADE/SET NULL): no se puede borrar un modelo ni una marca en uso, ni cambiar la marca de un modelo con activos (el catálogo lo avisa).
+- `activo.id_categoria` es **la** categoría (`Activo::categoriaEfectiva()` devuelve solo la propia). `modelo.id_categoria` es solo una sugerencia para el formulario.
+- Modelo único por `(id_marca, nombre)`.
+- `Activo::marcaModelo()` da "HP PRODESK 400", o solo "HP" sin modelo. Si se guarda un activo con modelo y sin marca, o si solo cambia el modelo, la marca se toma del modelo.
+- Marca **GCS** creada (`2026_12_01_000002`). `UNIQUE activo.codigo_siga` (`2026_12_01_000003`).
+
+**Migración de datos y cifras en `gapti`** (respaldos `C:\laragon\www\respaldos\gapti-2026-12-01-pre-fase2-*.sql`):
+
+| | Antes | Después |
+|---|---:|---:|
+| Activos | 3,779 | 3,779 |
+| Con categoría | 3,779 | 3,779 |
+| Con marca | 3,645 | **3,646** (+ GCS) |
+| Con modelo | 3,645 (553 eran el relleno "SIN MODELO") | **3,092** (todos reales) |
+| Modelos | 819 (56 rellenos) | **763** (0 rellenos) |
+| Estado SIGA "Datos incompletos" (`OBSERVADO`) | 595 | **123** (todos "Falta: marca": SIGA trae "SIN MARCA" o "S/M") |
+| `REGISTRADO` | 3,184 | 3,656 |
+| Exportación sin categoría | 796 | 0 |
+| Pendientes abiertos | MARCA GCS | MODELO `PC27I712D1` (de GCS) |
+
+Verificaciones: cada activo conserva la misma marca y el mismo modelo visibles (checksum), los datos operativos no cambian (checksum de ubicación, responsable, condición, situación, categoría y códigos), el `down()` deja la BD idéntica a la de antes, y `siga:sync` después de la migración: 3,779 filas, 0 cambios, 0 conflictos, 0 errores, ningún relleno nuevo.
