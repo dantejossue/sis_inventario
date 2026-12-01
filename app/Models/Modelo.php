@@ -20,8 +20,14 @@ class Modelo extends Model
         return $this->belongsTo(Marca::class, 'id_marca', 'id_marca');
     }
 
+    /** Categoría SUGERIDA para el formulario: la del activo es la que manda. */
     public function categoriaActivo()
     {
         return $this->belongsTo(CategoriaActivo::class, 'id_categoria', 'id_categoria');
+    }
+
+    public function activos()
+    {
+        return $this->hasMany(Activo::class, 'id_modelo', 'id_modelo');
     }
 }

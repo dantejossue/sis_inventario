@@ -19,4 +19,9 @@ class Marca extends Model
     {
         return $this->hasMany(Modelo::class, 'id_marca', 'id_marca');
     }
+
+    public function activos()
+    {
+        return $this->hasMany(Activo::class, 'id_marca', 'id_marca');
+    }
 }

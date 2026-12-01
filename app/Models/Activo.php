@@ -72,6 +72,19 @@ class Activo extends Model
      */
     protected static function booted(): void
     {
+        // Con modelo, la marca es la del modelo: si no se indicó marca, o si solo
+        // cambió el modelo, se toma de él. Una marca distinta a la del modelo la
+        // rechaza la base de datos (FK compuesta activo_modelo_de_su_marca_foreign).
+        static::saving(function (Activo $activo): void {
+            if ($activo->id_modelo === null) {
+                return;
+            }
+
+            if ($activo->id_marca === null || ($activo->isDirty('id_modelo') && ! $activo->isDirty('id_marca'))) {
+                $activo->id_marca = Modelo::whereKey($activo->id_modelo)->value('id_marca');
+            }
+        });
+
         static::created(function (Activo $activo): void {
             if (blank($activo->codigo_interno)) {
                 $activo->forceFill(['codigo_interno' => self::codigoInternoDisponible($activo->id_activo)])->saveQuietly();
@@ -132,7 +145,7 @@ class Activo extends Model
     }
 
     protected $fillable = [
-        'id_modelo', 'id_categoria', 'id_ubicacion_actual', 'id_responsable_actual',
+        'id_modelo', 'id_marca', 'id_categoria', 'id_ubicacion_actual', 'id_responsable_actual',
         'condicion_actual', 'situacion_actual',
         'codigo_interno', 'codigo_patrimonial', 'codigo_siga',
         'numero_pecosa', 'numero_orden_compra', 'fecha_alta_siga', 'numero_serie',
@@ -169,6 +182,18 @@ class Activo extends Model
         return $this->belongsTo(Modelo::class, 'id_modelo', 'id_modelo');
     }
 
+    /** Marca del activo: dato propio (el modelo es opcional y, si existe, es de esta marca). */
+    public function marca()
+    {
+        return $this->belongsTo(Marca::class, 'id_marca', 'id_marca');
+    }
+
+    /** "HP PRODESK 400", solo "HP" si no hay modelo, o "" si tampoco hay marca. */
+    public function marcaModelo(): string
+    {
+        return trim(($this->marca?->nombre ?? '') . ' ' . ($this->modelo?->nombre ?? ''));
+    }
+
     public function responsable()
     {
         return $this->belongsTo(Colaborador::class, 'id_responsable_actual', 'id_colaborador');
@@ -191,12 +216,12 @@ class Activo extends Model
     }
 
     /**
-     * Categoría que manda para el activo: la propia (la asigna SIGA aunque no
-     * haya modelo) y, solo si no tiene, la de su modelo.
+     * Categoría del activo. Es siempre la propia: la del modelo es solo una
+     * sugerencia para el formulario (fase 2, separación de catálogos).
      */
     public function categoriaEfectiva(): ?CategoriaActivo
     {
-        return $this->categoria ?? $this->modelo?->categoriaActivo;
+        return $this->categoria;
     }
 
     public function requiereFichaTecnica(): bool
