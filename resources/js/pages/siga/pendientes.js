@@ -258,6 +258,9 @@ $(function () {
       if (sync.activos_baja_en_siga > 0) {
         detalle += ` · ${sync.activos_baja_en_siga} dados de baja en SIGA sin registrar`;
       }
+      if (sync.activos_no_encontrados > 0) {
+        detalle += ` · ${sync.activos_no_encontrados} ya no están en SIGA`;
+      }
     } else if (sync.estado === 'FALLIDO') {
       detalle = sync.error ?? '';
     }

@@ -50,6 +50,7 @@ class SigaSyncService
     private int $activosActualizados = 0;
     private int $activosMarcadosPendiente = 0;
     private int $activosBajaEnSiga = 0;
+    private int $activosNoEncontrados = 0;
     private int $filasConError = 0;
 
     public function __construct(?SigaCorrespondenceResolver $resolver = null)
@@ -82,6 +83,8 @@ class SigaSyncService
             [now()],
         );
 
+        $this->activosNoEncontrados = $this->marcarNoEncontrados();
+
         $pendientesDespues = DB::table('siga_pendientes')->count();
 
         // Solo con la corrida completa y sin filas con error se sabe qué
@@ -94,10 +97,41 @@ class SigaSyncService
             'activos_actualizados' => $this->activosActualizados,
             'activos_marcados_pendiente' => $this->activosMarcadosPendiente,
             'activos_baja_en_siga' => $this->activosBajaEnSiga,
+            'activos_no_encontrados' => $this->activosNoEncontrados,
             'valores_pendientes_nuevos' => max(0, $pendientesDespues - $pendientesAntes),
             'pendientes_cerrados' => $pendientesCerrados,
             'filas_con_error' => $this->filasConError,
         ];
+    }
+
+    /**
+     * Activos que SIGA trajo alguna vez (tienen snapshot) pero cuyo bien ya no
+     * está en el espejo: quedan en NO_ENCONTRADO_EN_SIGA. No se toca nada más
+     * (ni situación, ni baja, ni borrado lógico); si el bien vuelve, la
+     * conciliación recalcula su estado_siga en esa misma corrida. Los activos
+     * con baja lógica se saltan, igual que en la conciliación.
+     *
+     * @return int activos no encontrados en esta corrida (nuevos y de antes)
+     */
+    private function marcarNoEncontrados(): int
+    {
+        $noEncontrados = DB::table('activo as a')
+            ->join('siga_asset_snapshots as s', 's.id_activo', '=', 'a.id_activo')
+            ->leftJoin(self::TABLA_ESPEJO . ' as t', 't.codigo_siga', '=', 's.codigo_siga')
+            ->whereNull('t.codigo_siga')
+            ->whereNull('a.deleted_at')
+            ->pluck('a.id_activo');
+
+        if ($noEncontrados->isNotEmpty()) {
+            DB::table('activo')
+                ->whereIn('id_activo', $noEncontrados)
+                ->where('estado_siga', '!=', 'NO_ENCONTRADO_EN_SIGA')
+                ->update(['estado_siga' => 'NO_ENCONTRADO_EN_SIGA']);
+
+            Log::warning("siga:sync — {$noEncontrados->count()} activo(s) ya no están en la copia de SIGA (NO_ENCONTRADO_EN_SIGA).");
+        }
+
+        return $noEncontrados->count();
     }
 
     /** Cierra los pendientes que no aparecieron en la corrida y deja constancia en auditoría. */

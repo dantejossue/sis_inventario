@@ -34,6 +34,7 @@ class SigaSyncCommand extends Command
                 ['Activos actualizados automáticamente', $log->activos_actualizados],
                 ['Activos marcados PENDIENTE_ACTUALIZACION (conflicto)', $log->activos_marcados_pendiente],
                 ['Activos dados de baja en SIGA sin registrar en GAPTI (BAJA_EN_SIGA)', $log->activos_baja_en_siga ?? 0],
+                ['Activos que ya no están en SIGA (NO_ENCONTRADO_EN_SIGA)', $log->activos_no_encontrados ?? 0],
                 ['Valores nuevos sin resolver (siga_pendientes)', $log->valores_pendientes_nuevos],
                 ['Pendientes cerrados (ya no aparecen)', $log->pendientes_cerrados ?? 0],
                 ['Filas omitidas por error (ver log)', $log->filas_con_error],
@@ -49,6 +50,10 @@ class SigaSyncCommand extends Command
 
             if (($log->activos_baja_en_siga ?? 0) > 0) {
                 $this->warn("{$log->activos_baja_en_siga} activo(s) están de baja en SIGA pero vigentes en GAPTI (estado_siga=BAJA_EN_SIGA). Registra la baja en Bajas de Equipos.");
+            }
+
+            if (($log->activos_no_encontrados ?? 0) > 0) {
+                $this->warn("{$log->activos_no_encontrados} activo(s) ya no están en la copia de SIGA (estado_siga=NO_ENCONTRADO_EN_SIGA). No se dieron de baja: revísalos.");
             }
 
             if ($log->filas_con_error > 0) {

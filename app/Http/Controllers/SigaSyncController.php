@@ -64,6 +64,7 @@ class SigaSyncController extends Controller
             'activos_actualizados' => $log->activos_actualizados,
             'activos_marcados_pendiente' => $log->activos_marcados_pendiente,
             'activos_baja_en_siga' => $log->activos_baja_en_siga ?? 0,
+            'activos_no_encontrados' => $log->activos_no_encontrados ?? 0,
             'valores_pendientes_nuevos' => $log->valores_pendientes_nuevos,
             'pendientes_cerrados' => $log->pendientes_cerrados ?? 0,
             'filas_con_error' => $log->filas_con_error,

@@ -59,6 +59,7 @@ class Activo extends Model
         'REGISTRADO'              => 'Registrado',
         'OBSERVADO'               => 'Observado',
         'BAJA_EN_SIGA'            => 'Dado de baja en SIGA: registrar la baja',
+        'NO_ENCONTRADO_EN_SIGA'   => 'No encontrado en SIGA',
     ];
 
     public function condicionLabel(): string

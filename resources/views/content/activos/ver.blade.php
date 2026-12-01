@@ -33,6 +33,7 @@
       'REGISTRADO' => 'success',
       'OBSERVADO' => 'danger',
       'BAJA_EN_SIGA' => 'danger',
+      'NO_ENCONTRADO_EN_SIGA' => 'warning',
   ];
   // $iconoCategoria = [
   //     'LAPTOP' => 'bx-laptop',
