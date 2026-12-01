@@ -30,7 +30,8 @@
 
           <div class="col-md-6">
             <div class="form-floating form-floating-outline">
-              @php $sbnDeSiga = $activo?->codigo_siga !== null; @endphp
+              {{-- Vinculado a SIGA: código patrimonial y código SIGA son de solo lectura. --}}
+              @php $sbnDeSiga = (bool) $activo?->vinculadoASiga(); @endphp
               <input type="text"
                 class="form-control @error('codigo_patrimonial') is-invalid @enderror"
                 id="codigo_patrimonial" name="codigo_patrimonial" inputmode="numeric" maxlength="12"
@@ -500,9 +501,13 @@
           <div class="col-md-4">
             <div class="form-floating form-floating-outline">
               <input type="text" class="form-control text-uppercase @error('codigo_siga') is-invalid @enderror"
-                id="codigo_siga" name="codigo_siga" value="{{ old('codigo_siga', $activo?->codigo_siga) }}"
-                placeholder="Ej: 74080001">
+                id="codigo_siga" name="codigo_siga"
+                value="{{ $sbnDeSiga ? $activo->codigo_siga : old('codigo_siga', $activo?->codigo_siga) }}"
+                placeholder="Ej: 1372-1-12345" @readonly($sbnDeSiga)>
               <label>Código SIGA</label>
+              @if ($sbnDeSiga)
+                <div class="form-text">Lo asigna SIGA: no se edita aquí.</div>
+              @endif
               @error('codigo_siga')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror

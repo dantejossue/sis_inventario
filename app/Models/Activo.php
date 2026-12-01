@@ -198,6 +198,19 @@ class Activo extends Model
         return $this->belongsTo(Marca::class, 'id_marca', 'id_marca');
     }
 
+    /**
+     * La sincronización ya lo vinculó a un bien de SIGA (tiene snapshot). Su
+     * código patrimonial y su código SIGA son de solo lectura: siga:sync los
+     * usa para reconocer el bien. Un activo manual con un código SIGA escrito
+     * a mano aún no está vinculado y se puede corregir.
+     */
+    public function vinculadoASiga(): bool
+    {
+        return $this->exists
+            && $this->codigo_siga !== null
+            && \Illuminate\Support\Facades\DB::table('siga_asset_snapshots')->where('id_activo', $this->id_activo)->exists();
+    }
+
     /** "HP PRODESK 400", solo "HP" si no hay modelo, o "" si tampoco hay marca. */
     public function marcaModelo(): string
     {

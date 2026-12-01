@@ -114,8 +114,9 @@ Un rechazo: `siga:extraer` termina con error (y `siga:sync --extraer` no concili
 ## 6. Formulario de activos e importación Excel
 
 - **Categoría → marca → modelo** (en cascada): la categoría es obligatoria y la decide el activo (elegir un modelo no la cambia); la marca es obligatoria, salvo en el activo que ya no la tenía (SIGA sin marca); el modelo es opcional y solo se ofrecen los de la marca elegida, primero los que sugieren la categoría del activo.
-- **Código patrimonial**: SBN de 12 dígitos. En un activo de SIGA es de **solo lectura** (lo asigna SIGA y `siga:sync` lo usa para encontrar el bien si no encuentra su `codigo_siga`); lo enviado se ignora.
+- **Código patrimonial**: SBN de 12 dígitos.
 - **Código SIGA**: no puede repetirse.
+- En un activo **vinculado a SIGA** (`Activo::vinculadoASiga()`: tiene snapshot de la sincronización), el código patrimonial y el código SIGA son de **solo lectura**: `siga:sync` los usa para reconocer el bien; lo enviado se ignora. Un activo manual con un código SIGA escrito a mano aún no está vinculado y se puede corregir.
 - **Estado SIGA**: de solo lectura, con su motivo (§2).
 - **Código interno**: si falta, se genera al crear el activo: `TI-` + `id_activo` con 6 dígitos (`TI-032850`); si ese código ya existe, se agrega `-2`, `-3`… Opcional al crear, obligatorio al editar.
 - **Número de serie**: normalización y lista de series no válidas en `App\Support\NumeroSerie` (vacía, `S/N`, `SN`, `SIN SERIE`, `-`, `0`, `S/S`). En activos de SIGA la serie no es obligatoria ni única; si otro activo tiene la misma serie normalizada y válida, se **avisa** (al abrir la edición y al guardar), sin bloquear: hay kits y combos que comparten serie.

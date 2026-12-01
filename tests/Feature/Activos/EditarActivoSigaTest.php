@@ -246,6 +246,38 @@ class EditarActivoSigaTest extends TestCase
         $this->assertSame($original, $activo->refresh()->codigo_patrimonial);
     }
 
+    public function test_el_codigo_siga_de_un_activo_vinculado_no_se_cambia(): void
+    {
+        $activo = $this->activoDeSiga();
+        $original = $activo->codigo_siga;
+
+        $this->guardar($activo, ['codigo_siga' => '1372-1-99999'])->assertSessionHasNoErrors();
+
+        $this->assertSame($original, $activo->refresh()->codigo_siga);
+    }
+
+    public function test_un_activo_manual_con_codigo_siga_escrito_a_mano_se_puede_corregir(): void
+    {
+        $manual = Activo::create([
+            'codigo_patrimonial' => '999999999998',
+            'codigo_siga' => '1372-1-TYPO',
+            'numero_serie' => 'MANUAL-2',
+            'condicion_actual' => 'BUENO',
+            'id_categoria' => $this->idCategoria('CPU'),
+            'id_marca' => $this->idMarca('HP'),
+            'id_responsable_actual' => $this->idColaborador,
+            'id_ubicacion_actual' => $this->idUbicacionA,
+            'origen_registro' => 'MANUAL',
+        ]);
+        $this->assertFalse($manual->vinculadoASiga(), 'Sin snapshot no está vinculado.');
+
+        $this->guardar($manual, ['codigo_siga' => '1372-1-500', 'codigo_patrimonial' => '740800000555'])->assertSessionHasNoErrors();
+
+        $manual->refresh();
+        $this->assertSame('1372-1-500', $manual->codigo_siga);
+        $this->assertSame('740800000555', $manual->codigo_patrimonial);
+    }
+
     public function test_un_activo_manual_valida_el_formato_sbn_al_editar(): void
     {
         $manual = Activo::create([

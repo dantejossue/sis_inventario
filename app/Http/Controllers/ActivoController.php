@@ -467,15 +467,17 @@ class ActivoController extends Controller
         // Snapshot de campos sensibles para la auditoría (ubicación/responsable/condición).
         $antes = $activo->only(['id_ubicacion_actual', 'id_responsable_actual', 'condicion_actual']);
 
+        $vinculadoASiga = $activo->vinculadoASiga();
+
         $request->validate([
             'id_categoria'        => 'required|integer|exists:categoria_activo,id_categoria',
             // Obligatoria, salvo en el activo que ya no la tenía (SIGA sin marca).
             'id_marca'            => ($activo->id_marca === null ? 'nullable' : 'required') . '|integer|exists:marca,id_marca',
             'id_modelo'           => $this->reglaModeloDeLaMarca($request),
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
-            // En un activo de SIGA es de solo lectura: lo asigna SIGA y siga:sync lo usa para
-            // encontrar el bien si no encuentra su codigo_siga. Lo enviado se ignora.
-            'codigo_patrimonial'  => $activo->codigo_siga !== null
+            // En un activo vinculado a SIGA es de solo lectura: lo asigna SIGA y siga:sync lo
+            // usa para encontrar el bien si no encuentra su codigo_siga. Lo enviado se ignora.
+            'codigo_patrimonial'  => $vinculadoASiga
                 ? 'nullable'
                 : ['required', 'string', 'regex:' . Activo::FORMATO_SBN, "unique:activo,codigo_patrimonial,{$id},id_activo"],
             'codigo_interno'      => "required|string|max:50|unique:activo,codigo_interno,{$id},id_activo",
@@ -546,7 +548,7 @@ class ActivoController extends Controller
             'id_responsable_actual' => $request->id_responsable_actual ?: null,
             'id_ubicacion_actual'   => $request->id_ubicacion_actual ?: null,
             'codigo_interno'        => $request->codigo_interno ? strtoupper(trim($request->codigo_interno)) : null,
-            'codigo_patrimonial'    => $activo->codigo_siga !== null
+            'codigo_patrimonial'    => $vinculadoASiga
                 ? $activo->codigo_patrimonial
                 : trim($request->codigo_patrimonial),
             'numero_serie'          => $request->numero_serie ? trim($request->numero_serie) : null,
@@ -560,7 +562,7 @@ class ActivoController extends Controller
             'garantia_fin'          => $request->garantia_fin ?: null,
             'observaciones'         => $request->observaciones ? trim($request->observaciones) : null,
             'actualizado_por'       => Auth::id(),
-        ] + $this->datosPatrimoniales($request));
+        ] + $this->datosPatrimoniales($request, $vinculadoASiga ? $activo : null));
 
         $this->guardarFichaTecnica($activo, $idCategoria, $request);
         $this->guardarDocumentos($activo, $request);
@@ -724,11 +726,17 @@ class ActivoController extends Controller
         ];
     }
 
-    /** Normaliza los campos patrimoniales referenciales para create/update. */
-    private function datosPatrimoniales(Request $request): array
+    /**
+     * Normaliza los campos patrimoniales referenciales. En un activo vinculado a
+     * SIGA ($vinculado) el código SIGA es de solo lectura: se conserva el suyo,
+     * porque es la llave con la que siga:sync reconoce el bien.
+     */
+    private function datosPatrimoniales(Request $request, ?Activo $vinculado = null): array
     {
         return [
-            'codigo_siga'         => $request->codigo_siga ? strtoupper(trim($request->codigo_siga)) : null,
+            'codigo_siga'         => $vinculado !== null
+                ? $vinculado->codigo_siga
+                : ($request->codigo_siga ? strtoupper(trim($request->codigo_siga)) : null),
             'numero_pecosa'       => $request->numero_pecosa ? strtoupper(trim($request->numero_pecosa)) : null,
             'numero_orden_compra' => $request->numero_orden_compra ? strtoupper(trim($request->numero_orden_compra)) : null,
             'fecha_alta_siga'     => $request->fecha_alta_siga ?: null,
