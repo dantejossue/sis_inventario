@@ -31,10 +31,10 @@ activo  +  siga_asset_snapshots (lo último que dijo SIGA)  +  siga_pendientes (
 | Reglas | `app/Services/Siga/SigaReglas.php` | Familia SIGA → categoría; estado de conservación → condición; estado → situación. |
 | Candado y log | `app/Services/Siga/SigaSyncRunner.php` | Evita corridas simultáneas (`Cache::lock('siga:sync')`) y registra cada corrida en `siga_sync_logs`. |
 
-**Cuándo corre**
+**Cuándo corre** (estado actual del código; lo decidido para desarrollo y producción está en §9)
 
 - Programado: `siga:sync --extraer` a las 02:00 y 13:00 (`routes/console.php`), sin superponerse. Si la extracción falla, no concilia.
-- En Windows (local) lo dispara el Programador de tareas: ver `docs/tarea-programada-windows.md`.
+- En Windows (local) lo podría disparar el Programador de tareas (`docs/tarea-programada-windows.md`), pero **no se usa en desarrollo** (§9).
 - Botón **Sincronizar ahora** (Pendientes SIGA): solo el paso 2, sobre el espejo que ya hay.
 - A mano: `php artisan siga:extraer [--forzar-umbral]`, `php artisan siga:sync [--extraer]`.
 
@@ -140,6 +140,47 @@ php artisan test
 ## 8. Pendiente (fase 2 en adelante)
 
 - Separación Categoría / Marca / Modelo (y abrir el modelo opcional a todos los activos).
-- Endpoint que reciba la copia desde un extractor externo (usará `SigaEspejo::reemplazar`).
-- Servidor Docker: extensión `sqlsrv` en la imagen, variables `SIGA_*`/`MAIL_*` en `compose.yaml` y los 12 hallazgos de seguridad.
+- Endpoint que reciba la copia desde un extractor externo (usará `SigaEspejo::reemplazar`) y el resto de la arquitectura de producción decidida en §9.
+- Servidor Docker: variables `MAIL_*` en `compose.yaml` y los 12 hallazgos de seguridad. (Con lo decidido en §9, el servidor de GAPTI no necesita `sqlsrv` ni `SIGA_*`: no se conecta al SIGA.)
 - Verificación en campo y QR (3 731 activos sin `qr_token`).
+- Fase 3: botón "Actualizar desde SIGA" (§9.3).
+
+## 9. Decisiones de ejecución por entorno (2026-12-01)
+
+Decisiones tomadas; **aún no implementadas** salvo donde se indica.
+
+### 9.1 Desarrollo
+
+- **No se usa** la tarea de Windows que corre `schedule:run` cada minuto (`docs/tarea-programada-windows.md` queda solo como referencia).
+- La sincronización se ejecuta **a mano**, para demostrar el flujo:
+  - `php artisan siga:extraer` — solo copia el SIGA al espejo;
+  - `php artisan siga:sync` — solo concilia desde el espejo;
+  - `php artisan siga:sync --extraer` — los dos pasos seguidos.
+
+### 9.2 Producción
+
+```
+Máquina del SIGA                                Servidor de GAPTI (Docker)
+────────────────                                ──────────────────────────
+Tarea de Windows 02:00 y 13:00
+  └─ extractor aparte
+       lee SQL Server SIGA
+       └─ POST HTTPS + token ──────────────►  endpoint de recepción
+                                                 └─ SigaEspejo / SigaEspejoValidador
+                                                      └─ siga_patrimonio_ti (espejo)
+                                               contenedor scheduler (schedule:work)
+                                                 └─ siga:sync  (sin --extraer)
+```
+
+- **En la máquina del SIGA**: una tarea de Windows a horas fijas (**02:00 y 13:00**) ejecuta un **extractor aparte** (fuera de GAPTI) que lee el SIGA y envía la copia a GAPTI por un **endpoint HTTPS autenticado con token**.
+- **El endpoint** valida y escribe con `SigaEspejo` / `SigaEspejoValidador`: las mismas reglas de §5 (rechazo total, umbral 95 %).
+- **En el servidor de GAPTI**: `siga:sync` **sin `--extraer`**, disparado por un **contenedor scheduler** que corre `schedule:work`.
+- **GAPTI nunca se conecta al SIGA.**
+
+Implica, al implementarlo: separar la programación por entorno (en producción el scheduler no debe llamar a `siga:extraer`), definir el horario de `siga:sync` respecto a la llegada de la copia, el endpoint con su token y el contenedor scheduler en `compose.yaml`.
+
+### 9.3 A futuro (fase 3): botón "Actualizar desde SIGA"
+
+- Hoy el botón **Sincronizar ahora** solo concilia el espejo que ya hay.
+- Como en producción GAPTI no lee el SIGA, un botón que traiga datos frescos **no puede extraer directamente**: debería dejar una **solicitud** que el extractor revise y atienda en su siguiente consulta (o un mecanismo equivalente).
+- Se evalúa en la fase 3.
