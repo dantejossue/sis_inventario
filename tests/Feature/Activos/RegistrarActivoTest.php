@@ -78,6 +78,15 @@ class RegistrarActivoTest extends TestCase
         $this->registrar(['id_modelo' => $idThinkcentre])->assertSessionHasErrors('id_modelo');
     }
 
+    public function test_el_codigo_patrimonial_debe_ser_un_sbn_de_12_digitos(): void
+    {
+        foreach (['1234-2026', '74080000123', '7408000012345', '74080000123A'] as $invalido) {
+            $this->registrar(['codigo_patrimonial' => $invalido])->assertSessionHasErrors('codigo_patrimonial');
+        }
+
+        $this->assertSame(0, Activo::count());
+    }
+
     public function test_el_formulario_ofrece_marcas_y_modelos_con_su_marca(): void
     {
         $this->get(route('activos.create'))

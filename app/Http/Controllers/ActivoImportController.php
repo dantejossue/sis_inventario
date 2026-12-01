@@ -456,6 +456,10 @@ class ActivoImportController extends Controller
             }
         }
 
+        if (! preg_match(Activo::FORMATO_SBN, $d['CODIGO_PATRIMONIAL'])) {
+            return [null, "CODIGO_PATRIMONIAL '{$d['CODIGO_PATRIMONIAL']}' no es un código SBN: deben ser 12 dígitos, sin guiones ni letras."];
+        }
+
         $condicion = mb_strtoupper($d['CONDICION']);
         if (! in_array($condicion, Activo::CONDICIONES, true)) {
             return [null, "CONDICION '{$d['CONDICION']}' no es válida. Usa: " . implode(', ', Activo::CONDICIONES) . '.'];
@@ -553,7 +557,7 @@ class ActivoImportController extends Controller
                 'id_ubicacion_actual' => $ubicacion->id_ubicacion,
                 // Vacío: Activo lo genera al crearse (TI- + id con 6 dígitos).
                 'codigo_interno' => $d['CODIGO_INTERNO'] !== '' ? mb_strtoupper(trim($d['CODIGO_INTERNO'])) : null,
-                'codigo_patrimonial' => mb_strtoupper(trim($d['CODIGO_PATRIMONIAL'])),
+                'codigo_patrimonial' => $d['CODIGO_PATRIMONIAL'],
                 'numero_serie' => $d['NUMERO_SERIE'] !== '' ? trim($d['NUMERO_SERIE']) : null,
                 'descripcion' => $d['DESCRIPCION'] !== '' ? $d['DESCRIPCION'] : null,
                 'fecha_adquisicion' => $fechas['FECHA_ADQUISICION'],

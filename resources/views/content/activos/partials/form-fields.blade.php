@@ -30,11 +30,17 @@
 
           <div class="col-md-6">
             <div class="form-floating form-floating-outline">
+              @php $sbnDeSiga = $activo?->codigo_siga !== null; @endphp
               <input type="text"
-                class="form-control text-uppercase @error('codigo_patrimonial') is-invalid @enderror"
-                id="codigo_patrimonial" name="codigo_patrimonial"
-                value="{{ old('codigo_patrimonial', $activo?->codigo_patrimonial) }}" placeholder="Ej: 740800001234">
-              <label>Código Patrimonial <span class="text-danger">*</span></label>
+                class="form-control @error('codigo_patrimonial') is-invalid @enderror"
+                id="codigo_patrimonial" name="codigo_patrimonial" inputmode="numeric" maxlength="12"
+                pattern="[0-9]{12}" title="Código SBN: 12 dígitos"
+                value="{{ $sbnDeSiga ? $activo->codigo_patrimonial : old('codigo_patrimonial', $activo?->codigo_patrimonial) }}"
+                placeholder="Ej: 740800001234" @readonly($sbnDeSiga)>
+              <label>Código Patrimonial (SBN) <span class="text-danger">*</span></label>
+              <div class="form-text">
+                {{ $sbnDeSiga ? 'Lo asigna SIGA: no se edita aquí.' : '12 dígitos, sin guiones.' }}
+              </div>
               @error('codigo_patrimonial')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror

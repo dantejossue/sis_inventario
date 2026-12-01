@@ -376,7 +376,7 @@ class ActivoController extends Controller
             'id_marca'            => 'required|integer|exists:marca,id_marca',
             'id_modelo'           => $this->reglaModeloDeLaMarca($request),
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
-            'codigo_patrimonial'  => 'required|string|max:100|unique:activo,codigo_patrimonial',
+            'codigo_patrimonial'  => ['required', 'string', 'regex:' . Activo::FORMATO_SBN, 'unique:activo,codigo_patrimonial'],
             // Opcional al crear: si se deja vacío, Activo lo genera (TI- + id con 6 dígitos).
             'codigo_interno'      => 'nullable|string|max:50|unique:activo,codigo_interno',
             'numero_serie'        => 'required|string|max:150|unique:activo,numero_serie',
@@ -396,6 +396,7 @@ class ActivoController extends Controller
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
             'codigo_patrimonial.unique'     => 'Ya existe un activo con ese código patrimonial.',
+            'codigo_patrimonial.regex'      => 'El código patrimonial es el código SBN: 12 dígitos, sin guiones ni letras.',
             'codigo_interno.required'       => 'El código interno es obligatorio.',
             'codigo_interno.unique'         => 'Ya existe un activo con ese código interno.',
             'numero_serie.required'         => 'El número de serie es obligatorio.',
@@ -422,7 +423,7 @@ class ActivoController extends Controller
             'id_responsable_actual' => $request->id_responsable_actual ?: null,
             'id_ubicacion_actual'   => $request->id_ubicacion_actual ?: null,
             'codigo_interno'        => $request->codigo_interno ? strtoupper(trim($request->codigo_interno)) : null,
-            'codigo_patrimonial'    => strtoupper(trim($request->codigo_patrimonial)),
+            'codigo_patrimonial'    => trim($request->codigo_patrimonial),
             'numero_serie'          => $request->numero_serie ? trim($request->numero_serie) : null,
             'descripcion'           => $request->descripcion ? trim($request->descripcion) : null,
             'imagen'                => $request->hasFile('imagen')
@@ -466,7 +467,11 @@ class ActivoController extends Controller
             'id_marca'            => ($activo->id_marca === null ? 'nullable' : 'required') . '|integer|exists:marca,id_marca',
             'id_modelo'           => $this->reglaModeloDeLaMarca($request),
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
-            'codigo_patrimonial'  => "required|string|max:100|unique:activo,codigo_patrimonial,{$id},id_activo",
+            // En un activo de SIGA es de solo lectura: lo asigna SIGA y siga:sync lo usa para
+            // encontrar el bien si no encuentra su codigo_siga. Lo enviado se ignora.
+            'codigo_patrimonial'  => $activo->codigo_siga !== null
+                ? 'nullable'
+                : ['required', 'string', 'regex:' . Activo::FORMATO_SBN, "unique:activo,codigo_patrimonial,{$id},id_activo"],
             'codigo_interno'      => "required|string|max:50|unique:activo,codigo_interno,{$id},id_activo",
             // Activos de SIGA: la serie es la que trae SIGA (vacía, "S/S" o repetida en kits),
             // así que no se exige ni se bloquea; si se repite, solo se avisa al guardar.
@@ -489,6 +494,7 @@ class ActivoController extends Controller
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
             'codigo_patrimonial.unique'     => 'Ya existe un activo con ese código patrimonial.',
+            'codigo_patrimonial.regex'      => 'El código patrimonial es el código SBN: 12 dígitos, sin guiones ni letras.',
             'codigo_interno.required'       => 'El código interno es obligatorio.',
             'codigo_interno.unique'         => 'Ya existe un activo con ese código interno.',
             'numero_serie.required'         => 'El número de serie es obligatorio.',
@@ -534,7 +540,9 @@ class ActivoController extends Controller
             'id_responsable_actual' => $request->id_responsable_actual ?: null,
             'id_ubicacion_actual'   => $request->id_ubicacion_actual ?: null,
             'codigo_interno'        => $request->codigo_interno ? strtoupper(trim($request->codigo_interno)) : null,
-            'codigo_patrimonial'    => strtoupper(trim($request->codigo_patrimonial)),
+            'codigo_patrimonial'    => $activo->codigo_siga !== null
+                ? $activo->codigo_patrimonial
+                : trim($request->codigo_patrimonial),
             'numero_serie'          => $request->numero_serie ? trim($request->numero_serie) : null,
             'descripcion'           => $request->descripcion ? trim($request->descripcion) : null,
             'imagen'                => $imagen,

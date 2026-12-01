@@ -62,6 +62,12 @@ class Activo extends Model
         'NO_ENCONTRADO_EN_SIGA'   => 'No encontrado en SIGA',
     ];
 
+    /**
+     * Código patrimonial = código SBN del bien: 12 dígitos. Obligatorio siempre
+     * (un bien sin SBN se registra cuando lo tenga; diagnóstico 2026-11-30, §7).
+     */
+    public const FORMATO_SBN = '/^[0-9]{12}$/';
+
     /** Prefijo del código interno generado: TI-000123 (id_activo con 6 dígitos). */
     public const PREFIJO_CODIGO_INTERNO = 'TI-';
 

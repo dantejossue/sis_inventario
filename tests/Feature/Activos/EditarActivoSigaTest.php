@@ -234,6 +234,36 @@ class EditarActivoSigaTest extends TestCase
         $this->assertSame($this->idCategoria('CPU'), $activo->id_categoria);
     }
 
+    public function test_el_codigo_patrimonial_de_un_activo_de_siga_no_se_cambia(): void
+    {
+        $activo = $this->activoDeSiga();
+        $original = $activo->codigo_patrimonial;
+
+        $this->get(route('activos.edit', $activo->id_activo))->assertOk()->assertSee('Lo asigna SIGA');
+
+        // Aunque se envíe otro (o uno inválido), se conserva el de SIGA.
+        $this->guardar($activo, ['codigo_patrimonial' => '1234-2026'])->assertSessionHasNoErrors();
+        $this->assertSame($original, $activo->refresh()->codigo_patrimonial);
+    }
+
+    public function test_un_activo_manual_valida_el_formato_sbn_al_editar(): void
+    {
+        $manual = Activo::create([
+            'codigo_patrimonial' => '999999999999',
+            'numero_serie' => 'MANUAL-1',
+            'condicion_actual' => 'BUENO',
+            'id_categoria' => $this->idCategoria('CPU'),
+            'id_marca' => $this->idMarca('HP'),
+            'id_responsable_actual' => $this->idColaborador,
+            'id_ubicacion_actual' => $this->idUbicacionA,
+            'origen_registro' => 'MANUAL',
+        ]);
+
+        $this->guardar($manual, ['codigo_patrimonial' => '9999-2026'])->assertSessionHasErrors('codigo_patrimonial');
+        $this->guardar($manual, ['codigo_patrimonial' => '740800000777'])->assertSessionHasNoErrors();
+        $this->assertSame('740800000777', $manual->refresh()->codigo_patrimonial);
+    }
+
     public function test_otros_activos_con_la_misma_serie_ignora_las_no_validas(): void
     {
         $this->activoDeSiga(['nro_serie' => 'S/S']);

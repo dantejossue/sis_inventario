@@ -124,6 +124,13 @@ class ExcelActivosTest extends TestCase
             ->assertJsonPath('avisos.0.fila', 3);
     }
 
+    public function test_un_codigo_patrimonial_que_no_es_sbn_se_rechaza(): void
+    {
+        $this->importar($this->fila(['CODIGO_PATRIMONIAL' => '1234-2026']))
+            ->assertJsonPath('resumen.creados', 0)
+            ->assertJsonPath('errores.0.motivo', fn (string $m) => str_contains($m, '12 dígitos'));
+    }
+
     public function test_la_serie_solo_puede_faltar_si_trae_codigo_siga(): void
     {
         $this->importar(
