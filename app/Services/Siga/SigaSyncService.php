@@ -34,7 +34,7 @@ class SigaSyncService
     private const FILAS_POR_BLOQUE = 500;
 
     /** Campos que GAPTI y SIGA pueden mover por separado => conciliación de 3 vías. */
-    private const CAMPOS_CONCILIADOS = [
+    public const CAMPOS_CONCILIADOS = [
         'id_ubicacion_actual' => 'id_ubicacion_siga',
         'id_responsable_actual' => 'id_responsable_siga',
         'condicion_actual' => 'condicion_actual_siga',

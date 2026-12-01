@@ -61,6 +61,16 @@ $(function () {
   };
 
   // Clase de color que pinta la fila completa según la situación del activo
+  // Colores del Estado SIGA (App\Support\EstadoSiga::COLORES).
+  const estadoSigaBadge = {
+    PENDIENTE_ACTUALIZACION: 'warning',
+    OBSERVADO: 'danger',
+    BAJA_EN_SIGA: 'danger',
+    NO_ENCONTRADO_EN_SIGA: 'warning'
+  };
+  const escaparAtributo = texto =>
+    String(texto ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
   const situacionRowClass = {
     DISPONIBLE: 'table-success',
     EN_USO: 'table-primary',
@@ -94,7 +104,13 @@ $(function () {
         data: 'codigo_patrimonial',
         render: (d, t, row) =>
           `<span class="fw-semibold d-block">${d ?? '—'}</span>` +
-          (row.codigo_interno ? `<small class="text-muted">cod: ${row.codigo_interno}</small>` : '')
+          (row.codigo_interno ? `<small class="text-muted">cod: ${row.codigo_interno}</small>` : '') +
+          // Estado SIGA que pide atención, con el motivo al pasar el mouse.
+          (row.estado_siga_motivo
+            ? `<span class="badge bg-label-${estadoSigaBadge[row.estado_siga] ?? 'secondary'} d-inline-block mt-1" ` +
+              `data-bs-toggle="tooltip" title="${escaparAtributo(row.estado_siga_motivo)}">` +
+              `SIGA: ${row.estado_siga_nombre}</span>`
+            : '')
       },
       {
         data: 'modelo_nombre',

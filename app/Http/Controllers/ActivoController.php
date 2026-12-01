@@ -14,9 +14,11 @@ use App\Models\Mantenimiento;
 use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\Ubicacion;
+use App\Support\EstadoSiga;
 use App\Support\NumeroSerie;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -222,13 +224,17 @@ class ActivoController extends Controller
 
         $eventos = $this->lineaDeTiempo($activo, $movimientos, $mantenimientos, $bajas);
 
+        // Lo último que dijo SIGA: explica el Estado SIGA (conflicto, no encontrado).
+        $snapshotSiga = DB::table('siga_asset_snapshots')->where('id_activo', $activo->id_activo)->first();
+
         return view('content.activos.ver', compact(
             'activo',
             'rutaUbicacion',
             'movimientos',
             'mantenimientos',
             'bajas',
-            'eventos'
+            'eventos',
+            'snapshotSiga'
         ));
     }
 
@@ -705,7 +711,6 @@ class ActivoController extends Controller
             'numero_pecosa'       => 'nullable|string|max:60',
             'numero_orden_compra' => 'nullable|string|max:80',
             'fecha_alta_siga'     => 'nullable|date',
-            'estado_siga'         => ['nullable', Rule::in(array_keys(Activo::ESTADO_SIGA_LABELS))],
             'documentos'          => 'nullable|array',
             // Se valida por la EXTENSIÓN del archivo (fiable para .rar, cuyo MIME
             // no siempre detecta bien la regla mimes).
@@ -727,7 +732,6 @@ class ActivoController extends Controller
             'numero_pecosa'       => $request->numero_pecosa ? strtoupper(trim($request->numero_pecosa)) : null,
             'numero_orden_compra' => $request->numero_orden_compra ? strtoupper(trim($request->numero_orden_compra)) : null,
             'fecha_alta_siga'     => $request->fecha_alta_siga ?: null,
-            'estado_siga'         => $request->estado_siga ?: 'NO_APLICA',
         ];
     }
 
@@ -1030,6 +1034,8 @@ class ActivoController extends Controller
             'numero_orden_compra'   => $a->numero_orden_compra,
             'fecha_alta_siga'       => $a->fecha_alta_siga?->format('Y-m-d'),
             'estado_siga'           => $a->estado_siga,
+            'estado_siga_nombre'    => EstadoSiga::etiqueta($a->estado_siga),
+            'estado_siga_motivo'    => EstadoSiga::motivo($a),
             'numero_serie'          => $a->numero_serie,
             'descripcion'           => $a->descripcion,
             'imagen'                => $a->imagen,

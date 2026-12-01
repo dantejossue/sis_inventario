@@ -52,12 +52,16 @@ class Activo extends Model
         'DADO_DE_BAJA'     => 'Dado de baja',
     ];
 
-    /** Estado de la conciliación con SIGA (referencial; lo calcula siga:sync). */
+    /**
+     * Estado de la conciliación con SIGA: lo calcula siga:sync y no se edita.
+     * OBSERVADO se muestra como "Datos incompletos" para no confundirlo con la
+     * situación Observado (propuesta de baja). El motivo: App\Support\EstadoSiga.
+     */
     public const ESTADO_SIGA_LABELS = [
         'NO_APLICA'               => 'No aplica',
         'PENDIENTE_ACTUALIZACION' => 'Pendiente de actualización',
         'REGISTRADO'              => 'Registrado',
-        'OBSERVADO'               => 'Observado',
+        'OBSERVADO'               => 'Datos incompletos',
         'BAJA_EN_SIGA'            => 'Dado de baja en SIGA: registrar la baja',
         'NO_ENCONTRADO_EN_SIGA'   => 'No encontrado en SIGA',
     ];

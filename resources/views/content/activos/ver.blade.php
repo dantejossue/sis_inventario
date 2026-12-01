@@ -27,14 +27,11 @@
       'OBSERVADO' => 'warning',
       'CANCELADO' => 'danger',
   ];
-  $badgeEstadoSiga = [
-      'NO_APLICA' => 'secondary',
-      'PENDIENTE_ACTUALIZACION' => 'warning',
-      'REGISTRADO' => 'success',
-      'OBSERVADO' => 'danger',
-      'BAJA_EN_SIGA' => 'danger',
-      'NO_ENCONTRADO_EN_SIGA' => 'warning',
-  ];
+  $badgeEstadoSiga = \App\Support\EstadoSiga::COLORES;
+  $motivoEstadoSiga = \App\Support\EstadoSiga::motivo($activo, $snapshotSiga ?? null);
+  $diferenciasSiga = $activo->estado_siga === 'PENDIENTE_ACTUALIZACION' && ($snapshotSiga ?? null)
+      ? \App\Support\EstadoSiga::diferencias($activo, $snapshotSiga)
+      : [];
   // $iconoCategoria = [
   //     'LAPTOP' => 'bx-laptop',
   //     'CPU' => 'bx-desktop',
@@ -352,7 +349,16 @@
                 <i class="bx bx-link me-2"></i>
                 <div>
                   <strong class="d-block">Estado SIGA</strong>
-                  <small>{{ \App\Models\Activo::ESTADO_SIGA_LABELS[$activo->estado_siga] ?? $tipoLegible($activo->estado_siga) }}</small>
+                  <small>{{ \App\Support\EstadoSiga::etiqueta($activo->estado_siga) }}</small>
+                  @if ($motivoEstadoSiga)
+                    <small class="d-block mt-1">{{ $motivoEstadoSiga }}</small>
+                  @endif
+                  @foreach ($diferenciasSiga as $d)
+                    <small class="d-block">{{ $d['campo'] }}: GAPTI {{ $d['gapti'] }} · SIGA {{ $d['siga'] }}</small>
+                  @endforeach
+                  @if ($activo->estado_siga === 'BAJA_EN_SIGA')
+                    <a href="{{ route('bajas.index') }}" class="small fw-semibold d-block mt-1">Ir a Bajas de Equipos</a>
+                  @endif
                 </div>
               </div>
             </div>

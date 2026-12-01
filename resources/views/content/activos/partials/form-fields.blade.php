@@ -537,17 +537,13 @@
 
           <div class="col-md-4">
             <div class="form-floating form-floating-outline">
-              <select class="form-select @error('estado_siga') is-invalid @enderror" id="estado_siga"
-                name="estado_siga">
-                @php $es = old('estado_siga', $activo?->estado_siga ?? 'NO_APLICA'); @endphp
-                @foreach (\App\Models\Activo::ESTADO_SIGA_LABELS as $valor => $etiqueta)
-                  <option value="{{ $valor }}" @selected($es === $valor)>{{ $etiqueta }}</option>
-                @endforeach
-              </select>
-              <label>Estado SIGA (referencial)</label>
-              @error('estado_siga')
-                <div class="invalid-feedback">{{ $message }}</div>
-              @enderror
+              {{-- Solo lectura: lo calcula la sincronización con SIGA (App\Support\EstadoSiga explica el motivo). --}}
+              <input type="text" class="form-control" id="estado_siga" readonly
+                value="{{ \App\Support\EstadoSiga::etiqueta($activo?->estado_siga ?? 'NO_APLICA') }}">
+              <label>Estado SIGA</label>
+              <div class="form-text">
+                {{ $activo ? (\App\Support\EstadoSiga::motivo($activo) ?? 'Lo calcula la sincronización con SIGA.') : 'Lo calcula la sincronización con SIGA.' }}
+              </div>
             </div>
           </div>
 
