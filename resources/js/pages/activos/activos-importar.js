@@ -61,21 +61,29 @@ $(function () {
       </div>
     `);
 
-    if (res.errores && res.errores.length) {
-      const filas = res.errores
-        .map(e => `<tr><td class="text-nowrap">Fila ${e.fila}</td><td>${e.motivo}</td></tr>`)
+    const escapar = texto => $('<div>').text(texto ?? '').html();
+    const tabla = (titulo, lista, clase) => {
+      if (!lista || !lista.length) return '';
+      const filas = lista
+        .map(e => `<tr><td class="text-nowrap">Fila ${e.fila}</td><td>${escapar(e.motivo)}</td></tr>`)
         .join('');
-      $errores.html(`
+      return `
+        <h6 class="mt-3 mb-2 ${clase}">${titulo}</h6>
         <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
           <table class="table table-sm table-striped mb-0">
             <thead><tr><th style="width:80px;">Fila</th><th>Motivo</th></tr></thead>
             <tbody>${filas}</tbody>
           </table>
         </div>
-      `);
-    } else {
-      $errores.empty();
-    }
+      `;
+    };
+
+    // Errores: la fila no se importó. Avisos: se importó, pero conviene revisarla
+    // (p. ej. una serie que ya tiene otro activo: puede ser un kit).
+    $errores.html(
+      tabla('Filas con errores (no se importaron)', res.errores, 'text-danger') +
+        tabla('Avisos (se importaron; revísalos)', res.avisos, 'text-warning')
+    );
 
     $resultado.removeClass('d-none');
   }

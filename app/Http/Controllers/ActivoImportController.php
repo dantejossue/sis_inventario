@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Activo;
 use App\Models\ActivoTecnico;
 use App\Models\AuditoriaCambio;
+use App\Models\CategoriaActivo;
 use App\Models\Colaborador;
+use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\Ubicacion;
+use App\Support\NumeroSerie;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +23,7 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
@@ -31,7 +35,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class ActivoImportController extends Controller
 {
     private const COLUMNAS = [
-        'CODIGO_PATRIMONIAL', 'CODIGO_INTERNO', 'NUMERO_SERIE', 'MARCA', 'MODELO', 'CONDICION',
+        'CODIGO_PATRIMONIAL', 'CODIGO_INTERNO', 'NUMERO_SERIE', 'CATEGORIA', 'MARCA', 'MODELO', 'CONDICION',
         'RESPONSABLE_DNI', 'UBICACION_CODIGO',
         'DESCRIPCION', 'FECHA_ADQUISICION', 'FECHA_ASIGNACION', 'VALOR_COMPRA', 'PROVEEDOR',
         'GARANTIA_INICIO', 'GARANTIA_FIN', 'OBSERVACIONES',
@@ -41,10 +45,18 @@ class ActivoImportController extends Controller
         'ACCESORIOS', 'OBSERVACIONES_TECNICAS',
     ];
 
+    /**
+     * Como el formulario: el código interno se genera si falta (TI- + id), el
+     * modelo es opcional y la serie solo es obligatoria si la fila no trae
+     * CODIGO_SIGA (se comprueba fila a fila).
+     */
     private const COLUMNAS_OBLIGATORIAS = [
-        'CODIGO_PATRIMONIAL', 'CODIGO_INTERNO', 'NUMERO_SERIE', 'MARCA', 'MODELO', 'CONDICION',
+        'CODIGO_PATRIMONIAL', 'CATEGORIA', 'MARCA', 'CONDICION',
         'RESPONSABLE_DNI', 'UBICACION_CODIGO',
     ];
+
+    /** Hoja oculta con la lista de categorías para el desplegable de CATEGORIA. */
+    private const HOJA_LISTAS = 'Listas';
 
     private const COLUMNAS_FECHA = [
         'FECHA_ADQUISICION', 'FECHA_ASIGNACION', 'GARANTIA_INICIO', 'GARANTIA_FIN', 'FECHA_ALTA_SIGA',
@@ -64,6 +76,7 @@ class ActivoImportController extends Controller
 
         $this->hojaPlantilla($spreadsheet->getActiveSheet());
         $this->hojaInstrucciones($spreadsheet->createSheet());
+        $this->hojaListas($spreadsheet->createSheet());
         $spreadsheet->setActiveSheetIndex(0);
 
         $nombre = 'plantilla_importacion_activos_' . now()->format('Ymd_His') . '.xlsx';
@@ -97,14 +110,35 @@ class ActivoImportController extends Controller
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setWidth(22);
         }
 
-        $this->agregarValidacionLista($sheet, $colLetra('CONDICION'), Activo::CONDICIONES);
-        $this->agregarValidacionLista($sheet, $colLetra('TIPO_ALMACENAMIENTO'), self::TIPOS_ALMACENAMIENTO);
+        // Código SBN y DNI como texto: Excel les quitaría los ceros a la izquierda.
+        foreach (['CODIGO_PATRIMONIAL', 'RESPONSABLE_DNI'] as $col) {
+            $sheet->getStyle($colLetra($col) . '2:' . $colLetra($col) . self::MAX_FILAS_VALIDACION)
+                ->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+        }
+
+        $this->agregarValidacionLista($sheet, $colLetra('CONDICION'), '"' . implode(',', Activo::CONDICIONES) . '"');
+        $this->agregarValidacionLista($sheet, $colLetra('TIPO_ALMACENAMIENTO'), '"' . implode(',', self::TIPOS_ALMACENAMIENTO) . '"');
+        // Las categorías no caben en una lista escrita (límite de 255 caracteres): se toman de la hoja oculta.
+        $totalCategorias = max(1, $this->categoriasActivas()->count());
+        $this->agregarValidacionLista($sheet, $colLetra('CATEGORIA'), "'" . self::HOJA_LISTAS . "'!\$A\$1:\$A\${$totalCategorias}");
     }
 
-    private function agregarValidacionLista(Worksheet $sheet, string $columna, array $valores): void
+    private function categoriasActivas()
     {
-        $formula = '"' . implode(',', $valores) . '"';
+        return CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre', 'requiere_ficha_tecnica']);
+    }
 
+    private function hojaListas(Worksheet $sheet): void
+    {
+        $sheet->setTitle(self::HOJA_LISTAS);
+        foreach ($this->categoriasActivas()->values() as $i => $c) {
+            $sheet->setCellValue('A' . ($i + 1), $c->nombre);
+        }
+        $sheet->setSheetState(Worksheet::SHEETSTATE_HIDDEN);
+    }
+
+    private function agregarValidacionLista(Worksheet $sheet, string $columna, string $formula): void
+    {
         for ($fila = 2; $fila <= self::MAX_FILAS_VALIDACION; $fila++) {
             $dv = $sheet->getCell("{$columna}{$fila}")->getDataValidation();
             $dv->setType(DataValidation::TYPE_LIST);
@@ -121,15 +155,16 @@ class ActivoImportController extends Controller
     /** Fila 2 de ejemplo, con datos reales del catálogo cuando existen. */
     private function filaEjemplo(): array
     {
-        $modelo = Modelo::with('marca')->where('estado', 'ACTIVO')->orderBy('id_modelo')->first();
+        $modelo = Modelo::with('marca', 'categoriaActivo')->where('estado', 'ACTIVO')->whereNotNull('id_categoria')->orderBy('id_modelo')->first();
         $colaborador = Colaborador::where('estado', 'ACTIVO')->orderBy('id_colaborador')->first();
         $ubicacion = Ubicacion::where('estado', 'ACTIVO')->orderBy('id_ubicacion')->get()
             ->first(fn (Ubicacion $u) => $this->esNodoHoja($u->id_ubicacion) && $u->codigo);
 
         $valores = [
-            'CODIGO_PATRIMONIAL' => '1234-2026',
-            'CODIGO_INTERNO' => 'TI-EJEMPLO-001',
+            'CODIGO_PATRIMONIAL' => '740800000001',
+            'CODIGO_INTERNO' => '',
             'NUMERO_SERIE' => 'SN-EJEMPLO-001',
+            'CATEGORIA' => $modelo?->categoriaActivo?->nombre ?? 'CPU',
             'MARCA' => $modelo?->marca?->nombre ?? 'HP',
             'MODELO' => $modelo?->nombre ?? 'ProBook 450 G8',
             'CONDICION' => 'BUENO',
@@ -181,13 +216,21 @@ class ActivoImportController extends Controller
         $fila += 1;
         $sheet->setCellValue("A{$fila}", 'Formato de fechas: DD/MM/AAAA (ejemplo: 15/03/2026).');
         $fila += 1;
-        $sheet->setCellValue("A{$fila}", 'MARCA y MODELO deben coincidir exactamente con el catálogo (lista más abajo).');
+        $sheet->setCellValue("A{$fila}", 'CODIGO_PATRIMONIAL es el código SBN del bien: 12 dígitos (ejemplo: 740800000001).');
+        $fila += 1;
+        $sheet->setCellValue("A{$fila}", 'CODIGO_INTERNO es opcional: si lo dejas vacío se genera al importar (TI- y el número del activo).');
+        $fila += 1;
+        $sheet->setCellValue("A{$fila}", 'CATEGORIA y MARCA son obligatorias y deben coincidir con el catálogo (listas más abajo). La categoría es la del activo.');
+        $fila += 1;
+        $sheet->setCellValue("A{$fila}", 'MODELO es opcional; si lo indicas debe ser un modelo de esa MARCA. La categoría que sugiere el modelo no cambia la del activo.');
+        $fila += 1;
+        $sheet->setCellValue("A{$fila}", 'NUMERO_SERIE es obligatorio salvo si la fila trae CODIGO_SIGA. Si otro activo tiene la misma serie, la fila se importa igual y se avisa.');
         $fila += 1;
         $sheet->setCellValue("A{$fila}", 'RESPONSABLE_DNI es el número de documento de un colaborador activo del sistema.');
         $fila += 1;
         $sheet->setCellValue("A{$fila}", 'UBICACION_CODIGO debe ser el código de un ambiente final (sin sub-ubicaciones), listado más abajo.');
         $fila += 1;
-        $sheet->setCellValue("A{$fila}", 'Los campos de Ficha Técnica solo se guardan si la categoría del modelo la requiere (equipos de cómputo).');
+        $sheet->setCellValue("A{$fila}", 'Los campos de Ficha Técnica solo se guardan si la CATEGORIA la requiere (equipos de cómputo).');
         $fila += 2;
 
         $sheet->setCellValue("A{$fila}", 'CONDICION — valores válidos');
@@ -208,15 +251,37 @@ class ActivoImportController extends Controller
         }
         $fila += 1;
 
-        $sheet->setCellValue("A{$fila}", 'MARCA / MODELO disponibles');
+        $sheet->setCellValue("A{$fila}", 'CATEGORIA — valores válidos (ficha técnica)');
         $sheet->getStyle("A{$fila}")->getFont()->setBold(true);
         $fila += 1;
-        $sheet->fromArray(['MARCA', 'MODELO'], null, "A{$fila}");
-        $sheet->getStyle("A{$fila}:B{$fila}")->getFont()->setBold(true);
+        foreach ($this->categoriasActivas() as $c) {
+            $sheet->setCellValue("A{$fila}", $c->nombre);
+            $sheet->setCellValue("B{$fila}", $c->requiere_ficha_tecnica ? 'Con ficha técnica' : '');
+            $fila += 1;
+        }
         $fila += 1;
-        foreach (Modelo::with('marca')->where('estado', 'ACTIVO')->orderBy('id_marca')->orderBy('nombre')->get() as $m) {
+
+        $sheet->setCellValue("A{$fila}", 'MARCA — valores válidos');
+        $sheet->getStyle("A{$fila}")->getFont()->setBold(true);
+        $fila += 1;
+        foreach (Marca::where('estado', 'ACTIVO')->orderBy('nombre')->pluck('nombre') as $nombre) {
+            $sheet->setCellValue("A{$fila}", $nombre);
+            $fila += 1;
+        }
+        $fila += 1;
+
+        $sheet->setCellValue("A{$fila}", 'MARCA / MODELO disponibles (la categoría es solo una sugerencia)');
+        $sheet->getStyle("A{$fila}")->getFont()->setBold(true);
+        $fila += 1;
+        $sheet->fromArray(['MARCA', 'MODELO', 'CATEGORIA SUGERIDA'], null, "A{$fila}");
+        $sheet->getStyle("A{$fila}:C{$fila}")->getFont()->setBold(true);
+        $fila += 1;
+        $modelos = Modelo::with('marca', 'categoriaActivo')->where('estado', 'ACTIVO')->get()
+            ->sortBy(fn (Modelo $m) => $m->marca->nombre . '|' . $m->nombre);
+        foreach ($modelos as $m) {
             $sheet->setCellValue("A{$fila}", $m->marca->nombre);
             $sheet->setCellValue("B{$fila}", $m->nombre);
+            $sheet->setCellValue("C{$fila}", $m->categoriaActivo?->nombre);
             $fila += 1;
         }
         $fila += 1;
@@ -295,7 +360,8 @@ class ActivoImportController extends Controller
 
         $creados = [];
         $errores = [];
-        $vistos = ['patrimonial' => [], 'interno' => [], 'serie' => []];
+        $avisos = [];
+        $vistos = ['patrimonial' => [], 'interno' => []];
 
         $numeroFila = 1; // fila 1 = encabezados
         foreach ($filas as $fila) {
@@ -316,20 +382,16 @@ class ActivoImportController extends Controller
             if (! $error) {
                 $cp = $campos['activo']['codigo_patrimonial'];
                 $ci = $campos['activo']['codigo_interno'];
-                $ns = $campos['activo']['numero_serie'];
 
+                // La serie repetida no se rechaza (kits y combos la comparten): se avisa tras importar.
                 if (isset($vistos['patrimonial'][$cp])) {
                     $error = "Código patrimonial duplicado en el archivo (ya aparece en la fila {$vistos['patrimonial'][$cp]}).";
-                } elseif (isset($vistos['interno'][$ci])) {
+                } elseif ($ci !== null && isset($vistos['interno'][$ci])) {
                     $error = "Código interno duplicado en el archivo (ya aparece en la fila {$vistos['interno'][$ci]}).";
-                } elseif (isset($vistos['serie'][$ns])) {
-                    $error = "Número de serie duplicado en el archivo (ya aparece en la fila {$vistos['serie'][$ns]}).";
-                } elseif (Activo::where('codigo_patrimonial', $cp)->exists()) {
+                } elseif (Activo::withTrashed()->where('codigo_patrimonial', $cp)->exists()) {
                     $error = 'Ya existe un activo registrado con ese código patrimonial.';
-                } elseif (Activo::where('codigo_interno', $ci)->exists()) {
+                } elseif ($ci !== null && Activo::withTrashed()->where('codigo_interno', $ci)->exists()) {
                     $error = 'Ya existe un activo registrado con ese código interno.';
-                } elseif (Activo::where('numero_serie', $ns)->exists()) {
-                    $error = 'Ya existe un activo registrado con ese número de serie.';
                 }
             }
 
@@ -339,8 +401,9 @@ class ActivoImportController extends Controller
             }
 
             $vistos['patrimonial'][$campos['activo']['codigo_patrimonial']] = $numeroFila;
-            $vistos['interno'][$campos['activo']['codigo_interno']] = $numeroFila;
-            $vistos['serie'][$campos['activo']['numero_serie']] = $numeroFila;
+            if ($campos['activo']['codigo_interno'] !== null) {
+                $vistos['interno'][$campos['activo']['codigo_interno']] = $numeroFila;
+            }
 
             $activo = DB::transaction(function () use ($campos) {
                 $activo = Activo::create($campos['activo']);
@@ -360,6 +423,10 @@ class ActivoImportController extends Controller
             });
 
             $creados[] = ['fila' => $numeroFila, 'codigo_interno' => $activo->codigo_interno];
+
+            if ($aviso = NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo)) {
+                $avisos[] = ['fila' => $numeroFila, 'motivo' => $aviso];
+            }
         }
 
         return response()->json([
@@ -368,9 +435,11 @@ class ActivoImportController extends Controller
                 'total' => count($creados) + count($errores),
                 'creados' => count($creados),
                 'con_errores' => count($errores),
+                'con_avisos' => count($avisos),
             ],
             'detalle_creados' => $creados,
             'errores' => $errores,
+            'avisos' => $avisos,
         ]);
     }
 
@@ -396,24 +465,35 @@ class ActivoImportController extends Controller
             return [null, "TIPO_ALMACENAMIENTO '{$d['TIPO_ALMACENAMIENTO']}' no es válido. Usa: " . implode(', ', self::TIPOS_ALMACENAMIENTO) . '.'];
         }
 
-        // MARCA + MODELO: 0 → no existe, >1 → ambiguo (mismo nombre en dos categorías); nunca asumir el primero.
-        $modelos = Modelo::with('categoriaActivo')
-            ->where('estado', 'ACTIVO')
-            ->whereRaw('UPPER(TRIM(nombre)) = ?', [mb_strtoupper(trim($d['MODELO']))])
-            ->whereHas('marca', fn ($q) => $q->whereRaw('UPPER(TRIM(nombre)) = ?', [mb_strtoupper(trim($d['MARCA']))]))
-            ->get();
+        if ($d['NUMERO_SERIE'] === '' && $d['CODIGO_SIGA'] === '') {
+            return [null, 'Falta el campo obligatorio NUMERO_SERIE (solo puede quedar vacío si la fila trae CODIGO_SIGA).'];
+        }
 
-        if ($modelos->isEmpty()) {
-            return [null, "No se encontró el modelo '{$d['MARCA']} / {$d['MODELO']}' en el catálogo. Revisa la hoja Instrucciones."];
+        // CATEGORIA y MARCA son del activo; MODELO es opcional y debe ser de esa marca.
+        $categoria = CategoriaActivo::where('estado', 'ACTIVO')
+            ->whereRaw('UPPER(TRIM(nombre)) = ?', [mb_strtoupper(trim($d['CATEGORIA']))])
+            ->first();
+        if (! $categoria) {
+            return [null, "No se encontró la categoría '{$d['CATEGORIA']}' en el catálogo. Revisa la hoja Instrucciones."];
         }
-        if ($modelos->count() > 1) {
-            return [null, "MARCA/MODELO '{$d['MARCA']} / {$d['MODELO']}' es ambiguo ({$modelos->count()} coincidencias en el catálogo)."];
+
+        $marca = Marca::where('estado', 'ACTIVO')
+            ->whereRaw('UPPER(TRIM(nombre)) = ?', [mb_strtoupper(trim($d['MARCA']))])
+            ->first();
+        if (! $marca) {
+            return [null, "No se encontró la marca '{$d['MARCA']}' en el catálogo. Revisa la hoja Instrucciones."];
         }
-        $modelo = $modelos->first();
-        // Modelos sin categoría (líneas mixtas, kits, "SIN MODELO"): la plantilla no
-        // trae categoría, así que el activo quedaría sin clasificar.
-        if ($modelo->id_categoria === null) {
-            return [null, "El modelo '{$d['MARCA']} / {$d['MODELO']}' no tiene categoría (sirve para varios tipos de equipo); regístralo desde el formulario de activos."];
+
+        $modelo = null;
+        if ($d['MODELO'] !== '') {
+            // El nombre es único por marca: 0 o 1 coincidencia.
+            $modelo = Modelo::where('estado', 'ACTIVO')
+                ->where('id_marca', $marca->id_marca)
+                ->whereRaw('UPPER(TRIM(nombre)) = ?', [mb_strtoupper(trim($d['MODELO']))])
+                ->first();
+            if (! $modelo) {
+                return [null, "No se encontró el modelo '{$d['MODELO']}' de la marca '{$marca->nombre}'. Déjalo vacío o revisa la hoja Instrucciones."];
+            }
         }
 
         // Excel convierte el DNI en número y le quita los ceros a la izquierda ("00515158" → 515158).
@@ -464,15 +544,17 @@ class ActivoImportController extends Controller
 
         $campos = [
             'activo' => [
-                'id_modelo' => $modelo->id_modelo,
-                'id_categoria' => $modelo->id_categoria,
+                'id_marca' => $marca->id_marca,
+                'id_modelo' => $modelo?->id_modelo,
+                'id_categoria' => $categoria->id_categoria,
                 'condicion_actual' => $condicion,
                 'situacion_actual' => $situacion,
                 'id_responsable_actual' => $responsable->id_colaborador,
                 'id_ubicacion_actual' => $ubicacion->id_ubicacion,
-                'codigo_interno' => mb_strtoupper(trim($d['CODIGO_INTERNO'])),
+                // Vacío: Activo lo genera al crearse (TI- + id con 6 dígitos).
+                'codigo_interno' => $d['CODIGO_INTERNO'] !== '' ? mb_strtoupper(trim($d['CODIGO_INTERNO'])) : null,
                 'codigo_patrimonial' => mb_strtoupper(trim($d['CODIGO_PATRIMONIAL'])),
-                'numero_serie' => trim($d['NUMERO_SERIE']),
+                'numero_serie' => $d['NUMERO_SERIE'] !== '' ? trim($d['NUMERO_SERIE']) : null,
                 'descripcion' => $d['DESCRIPCION'] !== '' ? $d['DESCRIPCION'] : null,
                 'fecha_adquisicion' => $fechas['FECHA_ADQUISICION'],
                 'fecha_asignacion' => $fechas['FECHA_ASIGNACION'],
@@ -493,7 +575,7 @@ class ActivoImportController extends Controller
             'tecnico' => null,
         ];
 
-        if ($modelo->categoriaActivo?->requiere_ficha_tecnica) {
+        if ($categoria->requiere_ficha_tecnica) {
             $campos['tecnico'] = [
                 'procesador' => $d['PROCESADOR'] ?: null,
                 'memoria_ram' => $d['MEMORIA_RAM'] ?: null,

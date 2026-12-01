@@ -804,8 +804,9 @@ class ActivoController extends Controller
             ->keyBy('id_ubicacion');
 
         $activos = Activo::with([
-            'modelo.marca',
-            'modelo.categoriaActivo',
+            'categoria',
+            'marca',
+            'modelo',
             'responsable.sedeDependencia.dependencia',
             'ubicacion.sede',
             'activoTecnico',
@@ -889,8 +890,9 @@ class ActivoController extends Controller
                 $a->codigo_patrimonial,
                 $a->codigo_interno,
                 $a->numero_serie,
-                $a->modelo?->categoriaActivo?->nombre,
-                $a->modelo?->marca?->nombre,
+                // Categoría y marca del activo; el modelo es opcional.
+                $a->categoria?->nombre,
+                $a->marca?->nombre,
                 $a->modelo?->nombre,
                 $a->condicionLabel(),
                 $a->situacionLabel(),
