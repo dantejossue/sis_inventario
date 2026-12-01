@@ -29,8 +29,13 @@ $(function () {
     const sinCategoria = modeloSinCategoria();
     $categoriaWrap.toggleClass('d-none', !sinCategoria);
 
+    // Al editar, mientras no se cambie el modelo, la categoría es la del activo
+    // (el servidor la conserva): ella decide si se muestra la ficha.
+    const mismoModeloAlEditar =
+      $ficha.data('editando') == 1 && String($opt.val() ?? '') === String($ficha.data('modelo-inicial') ?? '');
+
     let requiere;
-    if (!$opt.val()) {
+    if (!$opt.val() || (mismoModeloAlEditar && !sinCategoria)) {
       requiere = $ficha.data('requiere-activo') == 1;
     } else if (sinCategoria) {
       requiere = $categoria.find('option:selected').data('ficha') == 1;

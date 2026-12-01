@@ -446,7 +446,11 @@ class ActivoController extends Controller
         $antes = $activo->only(['id_ubicacion_actual', 'id_responsable_actual', 'condicion_actual']);
 
         $request->validate([
-            'id_modelo'           => 'required|integer|exists:modelo,id_modelo',
+            // Opcional solo para el activo que ya no tenía modelo (SIGA sin marca):
+            // abrirlo a todos va con la separación de catálogos (fase 2).
+            'id_modelo'           => $activo->id_modelo === null
+                ? 'nullable|integer|exists:modelo,id_modelo'
+                : 'required|integer|exists:modelo,id_modelo',
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
             'codigo_patrimonial'  => "required|string|max:100|unique:activo,codigo_patrimonial,{$id},id_activo",
             'codigo_interno'      => "required|string|max:50|unique:activo,codigo_interno,{$id},id_activo",
@@ -483,8 +487,8 @@ class ActivoController extends Controller
             'garantia_fin.after_or_equal'   => 'La fecha de fin de garantía debe ser igual o posterior al inicio.',
         ]);
 
-        $modelo = Modelo::findOrFail($request->id_modelo);
-        $idCategoria = $this->categoriaDelActivo($modelo, $request);
+        $modelo = $request->id_modelo ? Modelo::findOrFail($request->id_modelo) : null;
+        $idCategoria = $this->categoriaAlEditar($activo, $modelo, $request);
 
         // Motivo obligatorio solo si cambia la condición física (alimenta el historial).
         $condicionCambia = $request->condicion_actual !== $activo->condicion_actual;
@@ -509,7 +513,7 @@ class ActivoController extends Controller
         }
 
         $activo->update([
-            'id_modelo'             => $request->id_modelo,
+            'id_modelo'             => $request->id_modelo ?: null,
             'id_categoria'          => $idCategoria,
             'condicion_actual'      => $request->condicion_actual,
             // La situación NO se edita aquí: la gestionan los movimientos.
@@ -637,9 +641,41 @@ class ActivoController extends Controller
     }
 
     /**
-     * Crea/actualiza la ficha técnica si la categoría del activo la requiere; si
-     * la categoría NO la requiere (p. ej. cambió a una no tecnológica), elimina
-     * la ficha existente para mantener coherencia.
+     * Al editar, el activo CONSERVA su categoría (diagnóstico 2026-11-30,
+     * §4.2: antes la del modelo la pisaba). Solo toma la del modelo si se
+     * eligió otro modelo con categoría o si el activo no tenía. Con un modelo
+     * sin categoría (o sin modelo) manda la elegida en el formulario.
+     */
+    private function categoriaAlEditar(Activo $activo, ?Modelo $modelo, Request $request): int
+    {
+        $cambioDeModelo = $modelo?->id_modelo !== $activo->id_modelo;
+
+        if ($modelo?->id_categoria !== null && ($cambioDeModelo || $activo->id_categoria === null)) {
+            return $modelo->id_categoria;
+        }
+
+        if ($modelo?->id_categoria === null && $request->filled('id_categoria')) {
+            $request->validate(['id_categoria' => 'integer|exists:categoria_activo,id_categoria']);
+
+            return (int) $request->id_categoria;
+        }
+
+        if ($activo->id_categoria !== null) {
+            return $activo->id_categoria;
+        }
+
+        $request->validate(
+            ['id_categoria' => 'required|integer|exists:categoria_activo,id_categoria'],
+            ['id_categoria.required' => 'El activo no tiene categoría: selecciona la categoría del activo.'],
+        );
+
+        return (int) $request->id_categoria;
+    }
+
+    /**
+     * Crea/actualiza la ficha técnica si la categoría del activo la requiere.
+     * Nunca borra una ficha existente (puede traer datos de OCS o cargados a
+     * mano): si la categoría no la requiere, simplemente no se toca.
      */
     private function guardarFichaTecnica(Activo $activo, int $idCategoria, Request $request): void
     {
@@ -647,7 +683,6 @@ class ActivoController extends Controller
             ->value('requiere_ficha_tecnica');
 
         if (! $requiere) {
-            ActivoTecnico::where('id_activo', $activo->id_activo)->delete();
             return;
         }
 

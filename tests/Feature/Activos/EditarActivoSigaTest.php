@@ -40,7 +40,14 @@ class EditarActivoSigaTest extends TestCase
     /** Lo que envía el formulario de edición sin tocar nada. */
     private function formulario(Activo $activo, array $cambios = []): array
     {
-        return $cambios + [
+        // La card de ficha técnica viene precargada con lo que ya tiene el activo.
+        $ficha = DB::table('activo_tecnico')->where('id_activo', $activo->id_activo)->first();
+        $tec = [];
+        foreach (['procesador', 'memoria_ram', 'almacenamiento', 'sistema_operativo', 'observaciones_tecnicas'] as $campo) {
+            $tec["tec_{$campo}"] = $ficha?->{$campo};
+        }
+
+        return $cambios + $tec + [
             'id_modelo' => $activo->id_modelo,
             'id_categoria' => $activo->id_categoria,
             'condicion_actual' => $activo->condicion_actual,
@@ -118,6 +125,71 @@ class EditarActivoSigaTest extends TestCase
 
         $this->guardar($manual, ['numero_serie' => 'ABC999'])->assertSessionHasErrors('numero_serie');
         $this->guardar($manual, ['numero_serie' => ''])->assertSessionHasErrors('numero_serie');
+    }
+
+    public function test_caso_4_sin_modelo_se_guarda_y_conserva_la_categoria(): void
+    {
+        // SIGA sin marca: el sync no puede asignar modelo.
+        $activo = $this->activoDeSiga(['marca_nombre' => 'S/M', 'modelo' => null]);
+        $this->assertNull($activo->id_modelo);
+        $idCpu = $this->idCategoria('CPU');
+        $this->assertSame($idCpu, $activo->id_categoria);
+
+        $this->guardar($activo, ['id_modelo' => '', 'observaciones' => 'Sin modelo'])
+            ->assertSessionHasNoErrors();
+
+        $activo->refresh();
+        $this->assertNull($activo->id_modelo);
+        $this->assertSame($idCpu, $activo->id_categoria);
+        $this->assertSame('Sin modelo', $activo->observaciones);
+    }
+
+    public function test_un_activo_con_modelo_no_puede_quedarse_sin_el(): void
+    {
+        $activo = $this->activoDeSiga();
+
+        $this->guardar($activo, ['id_modelo' => ''])->assertSessionHasErrors('id_modelo');
+    }
+
+    public function test_si_el_modelo_tiene_otra_categoria_la_del_activo_no_cambia_ni_se_borra_la_ficha(): void
+    {
+        // Como el All in One con modelo de teclado: el modelo tiene otra categoría.
+        $idTeclado = $this->idCategoria('TECLADO', false);
+        DB::table('modelo')->where('nombre', 'PRODESK 400')->update(['id_categoria' => $idTeclado]);
+        $activo = $this->activoDeSiga();
+        $activo->update(['id_categoria' => $this->idCategoria('CPU')]);
+        DB::table('activo_tecnico')->updateOrInsert(['id_activo' => $activo->id_activo], ['procesador' => 'Core i5 (OCS)']);
+
+        $this->guardar($activo->refresh())->assertSessionHasNoErrors();
+
+        $this->assertSame($this->idCategoria('CPU'), $activo->refresh()->id_categoria);
+        $this->assertSame('Core i5 (OCS)', DB::table('activo_tecnico')->where('id_activo', $activo->id_activo)->value('procesador'));
+    }
+
+    public function test_si_la_categoria_no_requiere_ficha_la_ficha_existente_se_conserva(): void
+    {
+        $activo = $this->activoDeSiga(['marca_nombre' => 'S/M', 'modelo' => null]);
+        DB::table('activo_tecnico')->updateOrInsert(['id_activo' => $activo->id_activo], ['procesador' => 'Core i5']);
+
+        // Se reclasifica a una categoría sin ficha (el caso DECO 01).
+        $this->guardar($activo, ['id_modelo' => '', 'id_categoria' => $this->idCategoria('Mouse', false)])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($this->idCategoria('Mouse', false), $activo->refresh()->id_categoria);
+        $this->assertSame('Core i5', DB::table('activo_tecnico')->where('id_activo', $activo->id_activo)->value('procesador'));
+    }
+
+    public function test_al_elegir_otro_modelo_con_categoria_el_activo_toma_esa_categoria(): void
+    {
+        $idLaptop = $this->idCategoria('Laptop');
+        $idModeloLaptop = DB::table('modelo')->insertGetId([
+            'id_marca' => $this->idMarca('HP'), 'nombre' => 'PROBOOK 440', 'id_categoria' => $idLaptop,
+        ]);
+        $activo = $this->activoDeSiga();
+
+        $this->guardar($activo, ['id_modelo' => $idModeloLaptop])->assertSessionHasNoErrors();
+
+        $this->assertSame($idLaptop, $activo->refresh()->id_categoria);
     }
 
     public function test_otros_activos_con_la_misma_serie_ignora_las_no_validas(): void

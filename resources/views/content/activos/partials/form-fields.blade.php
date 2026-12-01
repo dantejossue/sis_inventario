@@ -77,7 +77,8 @@
                   </option>
                 @endforeach
               </select>
-              <label>Modelo <span class="text-danger">*</span></label>
+              {{-- Opcional solo si el activo ya no tenía modelo (SIGA sin marca). --}}
+              <label>Modelo @unless ($activo && $activo->id_modelo === null)<span class="text-danger">*</span>@endunless</label>
               @error('id_modelo')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror
@@ -347,7 +348,8 @@
      El JS (activos-form.js) muestra/oculta esta card según el modelo elegido. --}}
     @php $tec = $activo?->activoTecnico; @endphp
     <div class="card mb-4 rounded-4" id="ficha-tecnica-wrap"
-      data-requiere-activo="{{ $activo?->requiereFichaTecnica() ? 1 : 0 }}">
+      data-requiere-activo="{{ $activo?->requiereFichaTecnica() ? 1 : 0 }}"
+      data-modelo-inicial="{{ $activo?->id_modelo }}" data-editando="{{ $activo ? 1 : 0 }}">
       <div class="card-header border-bottom py-4 bg-label-primary rounded-top-4">
         <h6 class="mb-0 fw-bold d-flex align-items-center"><i class="bx bx-chip me-2 text-primary"></i>Ficha Técnica
           TI
