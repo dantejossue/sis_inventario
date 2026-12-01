@@ -25,9 +25,6 @@ use Illuminate\Support\Str;
  */
 class SigaCorrespondenceResolver
 {
-    /** Nombre del modelo genérico que conserva la marca cuando SIGA no trae un modelo utilizable. */
-    public const MODELO_GENERICO = 'SIN MODELO';
-
     /** Valores que SIGA usa en marca/modelo para decir "sin dato" (ya normalizados). */
     private const VALORES_SIN_DATO = ['S/M', 'SIN MARCA', 'S/MARCA', 'SIN MODELO', 'S/MODELO', 'NO PRECISA', 'N/A', 'NA', '-', '--'];
 
@@ -35,8 +32,8 @@ class SigaCorrespondenceResolver
     private array $categoriaByNombre = [];
     private array $marcaByNombre = [];
     private array $modeloByMarcaYNombre = [];
-    /** id_marca => id_modelo del modelo genérico (se crea al primer uso). */
-    private array $modeloGenericoByMarca = [];
+    /** id_modelo => id_marca: un modelo solo vale para un activo de su marca. */
+    private array $marcaByModelo = [];
     private array $colaboradorByDocumento = [];
     private array $sedeByCodigoSiga = [];
     /** ubicaciones.codigo_siga ("TIPO-COD") => [id_ubicacion, ...]: un ambiente puede estar en varias sedes. */
@@ -69,10 +66,7 @@ class SigaCorrespondenceResolver
 
         foreach (Modelo::query()->select('id_modelo', 'id_marca', 'nombre')->get() as $m) {
             $this->modeloByMarcaYNombre[$m->id_marca . '|' . $this->normalizar($m->nombre)] = $m->id_modelo;
-
-            if ($this->normalizar($m->nombre) === self::MODELO_GENERICO) {
-                $this->modeloGenericoByMarca[$m->id_marca] = $m->id_modelo;
-            }
+            $this->marcaByModelo[$m->id_modelo] = $m->id_marca;
         }
 
         foreach (Colaborador::query()->select('id_colaborador', 'nro_documento')->get() as $c) {
@@ -161,9 +155,10 @@ class SigaCorrespondenceResolver
         return blank($valor) || in_array(self::normalizar($valor), self::VALORES_SIN_DATO, true);
     }
 
-    public function esModeloGenerico(?int $idModelo): bool
+    /** Marca del modelo (de la precarga), o null si el modelo no existe. */
+    public function marcaDelModelo(int $idModelo): ?int
     {
-        return $idModelo !== null && in_array($idModelo, $this->modeloGenericoByMarca, true);
+        return $this->marcaByModelo[$idModelo] ?? null;
     }
 
     private function claveAlias(string $tipo, string $valorOrigen, ?string $contexto): string
@@ -219,19 +214,16 @@ class SigaCorrespondenceResolver
     }
 
     /**
-     * Con marca resuelta pero sin modelo utilizable (vacío, "S/M" o aún sin
-     * correspondencia) el activo apunta al modelo genérico de su marca para
-     * no perder la marca, que en GAPTI solo se guarda a través del modelo.
-     * Un modelo no encontrado igual queda como pendiente.
+     * El modelo es opcional y la marca es un dato propio del activo: sin
+     * marca, o con un modelo vacío / "S/M", no hay modelo. Un modelo que no se
+     * encuentra queda como pendiente (contexto = id_marca) y el activo, sin
+     * modelo. Solo se devuelve un modelo de esa marca: un alias resuelto a
+     * mano hacia un modelo de otra marca no se aplica.
      */
     public function resolverModelo(?int $idMarca, ?string $modeloSiga, string $codigoSigaActivo): ?int
     {
-        if ($idMarca === null) {
+        if ($idMarca === null || $this->esSinDato($modeloSiga)) {
             return null;
-        }
-
-        if ($this->esSinDato($modeloSiga)) {
-            return $this->modeloGenerico($idMarca);
         }
 
         $id = $this->modeloByMarcaYNombre[$idMarca . '|' . self::normalizar($modeloSiga)]
@@ -239,19 +231,10 @@ class SigaCorrespondenceResolver
         if ($id === null) {
             $this->registrarPendiente('MODELO', $modeloSiga, (string) $idMarca, $codigoSigaActivo);
 
-            return $this->modeloGenerico($idMarca);
+            return null;
         }
 
-        return $id;
-    }
-
-    private function modeloGenerico(int $idMarca): int
-    {
-        // Sin categoría: la del activo es la que manda (Activo::categoriaEfectiva).
-        return $this->modeloGenericoByMarca[$idMarca] ??= Modelo::firstOrCreate(
-            ['id_marca' => $idMarca, 'nombre' => self::MODELO_GENERICO],
-            ['descripcion' => 'Modelo no informado en SIGA', 'estado' => 'ACTIVO'],
-        )->id_modelo;
+        return $this->marcaDelModelo($id) === $idMarca ? $id : null;
     }
 
     public function resolverColaborador(?string $empleadoFinal, string $codigoSigaActivo): ?int

@@ -186,7 +186,7 @@ class SigaSyncService
      */
     private function precargarActivos(Collection $bloque): Collection
     {
-        $relaciones = ['categoria', 'modelo.categoriaActivo', 'activoTecnico'];
+        $relaciones = ['categoria', 'activoTecnico'];
 
         $porCodigoSiga = Activo::withTrashed()->with($relaciones)
             ->whereIn('codigo_siga', $bloque->pluck('codigo_siga'))
@@ -250,7 +250,7 @@ class SigaSyncService
                 throw new RuntimeException("Fila SIGA {$codigoSiga} sin código patrimonial; no se puede crear el activo.");
             }
 
-            $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idModelo, $idUbicacion, $idResponsable, $snapshotNuevo);
+            $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idMarca, $idModelo, $idUbicacion, $idResponsable, $snapshotNuevo);
             $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, null);
             $this->activosNuevos++;
 
@@ -269,7 +269,7 @@ class SigaSyncService
 
         // La conciliación ve el NULL tal cual ("SIGA no trae dato resoluble");
         // el snapshot, en cambio, guarda la línea base conservada.
-        $this->reconciliar($activo, $snapshotAnterior, $snapshotNuevo, $idCategoria, $idModelo, $fila);
+        $this->reconciliar($activo, $snapshotAnterior, $snapshotNuevo, $idCategoria, $idMarca, $idModelo, $fila);
         $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotAGuardar, $datos, $hash, $snapshotAnterior);
     }
 
@@ -302,12 +302,14 @@ class SigaSyncService
         string $codigoSiga,
         string $codigoPatrimonial,
         ?int $idCategoria,
+        ?int $idMarca,
         ?int $idModelo,
         ?int $idUbicacion,
         ?int $idResponsable,
         array $snapshotNuevo,
     ): Activo {
         $activo = new Activo([
+            'id_marca' => $idMarca,
             'id_modelo' => $idModelo,
             'id_categoria' => $idCategoria,
             'id_ubicacion_actual' => $idUbicacion,
@@ -328,7 +330,7 @@ class SigaSyncService
             'condicion_actual' => $snapshotNuevo['condicion_actual_siga'] ?? 'BUENO',
             'situacion_actual' => $snapshotNuevo['situacion_actual_siga'],
             'origen_registro' => 'REGULARIZACION',
-            'estado_siga' => $this->estadoCatalogos($idCategoria, $idModelo, $snapshotNuevo['situacion_actual_siga']),
+            'estado_siga' => $this->estadoCatalogos($idCategoria, $idMarca, $snapshotNuevo['situacion_actual_siga']),
         ]);
 
         $activo->marcarOrigenCondicion('REGULARIZACION', null, null, self::MOTIVO_HISTORIAL);
@@ -340,19 +342,18 @@ class SigaSyncService
     }
 
     /**
-     * OBSERVADO = visible pero con catálogos por resolver (categoría o modelo).
-     * El modelo genérico conserva la marca, pero el modelo real sigue faltando.
+     * OBSERVADO = vigente con catálogos por completar: sin categoría o sin
+     * marca. El modelo es opcional: uno que SIGA trae y GAPTI no resolvió
+     * queda como pendiente MODELO, pero no deja el activo en OBSERVADO.
      * Un activo dado de baja no entra en esa lista de trabajo: ya no existe.
      */
-    private function estadoCatalogos(?int $idCategoria, ?int $idModelo, ?string $situacion): string
+    private function estadoCatalogos(?int $idCategoria, ?int $idMarca, ?string $situacion): string
     {
         if ($situacion === 'DADO_DE_BAJA') {
             return 'REGISTRADO';
         }
 
-        return ($idCategoria === null || $idModelo === null || $this->resolver->esModeloGenerico($idModelo))
-            ? 'OBSERVADO'
-            : 'REGISTRADO';
+        return ($idCategoria === null || $idMarca === null) ? 'OBSERVADO' : 'REGISTRADO';
     }
 
     /**
@@ -382,6 +383,7 @@ class SigaSyncService
         ?object $snapshotAnterior,
         array $snapshotNuevo,
         ?int $idCategoria,
+        ?int $idMarca,
         ?int $idModelo,
         object $fila,
     ): void {
@@ -437,16 +439,20 @@ class SigaSyncService
             }
         }
 
-        // Los catálogos (categoría/modelo) nunca generan conflicto de "quién manda":
-        // solo GAPTI los asigna, así que si SIGA ahora resuelve algo que antes
-        // estaba NULL se completa; si ya había un valor puesto a mano, se respeta.
-        // El modelo genérico cuenta como vacío: un modelo real de SIGA lo reemplaza.
+        // Los catálogos (categoría/marca/modelo) nunca generan conflicto de "quién
+        // manda": solo GAPTI los asigna, así que si SIGA ahora resuelve algo que
+        // antes estaba NULL se completa; si ya había un valor puesto a mano, se respeta.
         if ($activo->id_categoria === null && $idCategoria !== null) {
             $cambiosAutomaticos['id_categoria'] = $idCategoria;
         }
-        $sigaTraeModeloReal = $idModelo !== null && ! $this->resolver->esModeloGenerico($idModelo);
-        if (($activo->id_modelo === null && $idModelo !== null)
-            || ($this->resolver->esModeloGenerico($activo->id_modelo) && $sigaTraeModeloReal)) {
+        if ($activo->id_marca === null && $idMarca !== null) {
+            $cambiosAutomaticos['id_marca'] = $idMarca;
+        }
+        // El modelo solo se completa si es de la marca que queda en el activo
+        // (una marca puesta a mano en GAPTI puede no ser la de SIGA).
+        $marcaFinal = $cambiosAutomaticos['id_marca'] ?? $activo->id_marca;
+        if ($activo->id_modelo === null && $idModelo !== null
+            && $this->resolver->marcaDelModelo($idModelo) === $marcaFinal) {
             $cambiosAutomaticos['id_modelo'] = $idModelo;
         }
 
@@ -456,6 +462,9 @@ class SigaSyncService
             // Las relaciones precargadas quedaron viejas: asegurarFichaTecnica debe ver la categoría nueva.
             if (array_key_exists('id_categoria', $cambiosAutomaticos)) {
                 $activo->unsetRelation('categoria');
+            }
+            if (array_key_exists('id_marca', $cambiosAutomaticos)) {
+                $activo->unsetRelation('marca');
             }
             if (array_key_exists('id_modelo', $cambiosAutomaticos)) {
                 $activo->unsetRelation('modelo');
@@ -467,7 +476,7 @@ class SigaSyncService
         $activo->estado_siga = match (true) {
             $bajaEnSiga => 'BAJA_EN_SIGA',
             $hayConflicto || $conflictoPrevioAbierto => 'PENDIENTE_ACTUALIZACION',
-            default => $this->estadoCatalogos($activo->id_categoria, $activo->id_modelo, $activo->situacion_actual),
+            default => $this->estadoCatalogos($activo->id_categoria, $activo->id_marca, $activo->situacion_actual),
         };
 
         if ($activo->isDirty('condicion_actual')) {

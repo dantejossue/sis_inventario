@@ -98,9 +98,10 @@ class BajasSigaTest extends TestCase
         $this->assertSame('REGISTRADO', $activo->refresh()->estado_siga);
     }
 
-    public function test_un_vigente_sin_modelo_sigue_en_observado(): void
+    public function test_un_vigente_sin_marca_sigue_en_observado(): void
     {
-        $fila = $this->filaEspejo(['modelo' => null]);
+        // Fase 2: el modelo es opcional; lo que deja OBSERVADO es la falta de marca.
+        $fila = $this->filaEspejo(['marca_nombre' => 'S/M', 'modelo' => null]);
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
