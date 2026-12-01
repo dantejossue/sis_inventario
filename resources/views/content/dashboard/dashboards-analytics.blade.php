@@ -309,7 +309,7 @@
                   <h6 class="mb-0">{{ $mant->codigo }}</h6>
                   <small class="text-muted">
                     {{ $mant->activo?->codigo_patrimonial ?? 'Activo #' . $mant->id_activo }}
-                    · {{ $mant->activo?->modelo?->nombre ?? '' }}
+                    · {{ $mant->activo?->marcaModelo() ?? '' }}
                   </small>
                 </div>
                 <span class="badge {{ $mantEstadoBadge[$mant->estado] ?? 'bg-label-secondary' }}">
@@ -355,7 +355,7 @@
                   @php $dias = \Carbon\Carbon::today()->diffInDays($act->garantia_fin, false); @endphp
                   <tr>
                     <td class="fw-semibold">{{ $act->codigo_patrimonial ?: '—' }}</td>
-                    <td>{{ trim(($act->modelo?->marca?->nombre ?? '') . ' ' . ($act->modelo?->nombre ?? '')) ?: '—' }}
+                    <td>{{ $act->marcaModelo() ?: '—' }}
                     </td>
                     <td>{{ $act->garantia_fin->format('d/m/Y') }}</td>
                     <td>

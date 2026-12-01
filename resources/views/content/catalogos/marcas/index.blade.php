@@ -66,7 +66,7 @@
               <tr>
                 <th class="fw-bold">#</th>
                 <th class="fw-bold">Marca</th>
-                <th class="fw-bold">Categoría</th>
+                <th class="fw-bold">Categoría sugerida</th>
                 <th class="fw-bold">Nombre del Modelo</th>
                 <th class="fw-bold">Descripción</th>
                 <th class="fw-bold">Estado</th>
@@ -184,12 +184,13 @@
 
             <div class="form-floating form-floating-outline mb-4">
               <select class="form-select" id="modelo_id_categoria" name="id_categoria">
-                <option value="">Sin categoría</option>
+                <option value="">Sin sugerencia</option>
                 @foreach ($categorias as $cat)
                   <option value="{{ $cat->id_categoria }}">{{ $cat->nombre }}</option>
                 @endforeach
               </select>
-              <label>Categoría</label>
+              <label>Categoría sugerida</label>
+              <div class="form-text">Solo sugiere la categoría en el formulario de activos; la del activo es la que manda.</div>
               <div class="invalid-feedback"></div>
             </div>
 
@@ -252,12 +253,13 @@
 
             <div class="form-floating form-floating-outline mb-4">
               <select class="form-select" id="edit-modelo-id-categoria" name="id_categoria">
-                <option value="">Sin categoría</option>
+                <option value="">Sin sugerencia</option>
                 @foreach ($categorias as $cat)
                   <option value="{{ $cat->id_categoria }}">{{ $cat->nombre }}</option>
                 @endforeach
               </select>
-              <label>Categoría</label>
+              <label>Categoría sugerida</label>
+              <div class="form-text">Solo sugiere la categoría en el formulario de activos; la del activo es la que manda.</div>
               <div class="invalid-feedback"></div>
             </div>
 

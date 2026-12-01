@@ -427,14 +427,13 @@ class SigaPendienteController extends Controller
             'id_categoria' => 'nullable|integer|exists:categoria_activo,id_categoria',
             'nombre'       => [
                 'required', 'string', 'max:150',
-                Rule::unique('modelo')->where(fn ($q) => $q
-                    ->where('id_marca', $idMarca)
-                    ->where('id_categoria', $request->id_categoria ?: null)),
+                // Único por marca: la categoría del modelo es solo una sugerencia.
+                Rule::unique('modelo')->where('id_marca', $idMarca),
             ],
             'descripcion'  => 'nullable|string|max:255',
         ], [
             'nombre.required' => 'El nombre del modelo es obligatorio.',
-            'nombre.unique'   => 'Ya existe ese modelo para esta marca y categoría: asócialo en lugar de crearlo.',
+            'nombre.unique'   => 'Ya existe ese modelo para esta marca: asócialo en lugar de crearlo.',
         ]);
 
         return Modelo::create([

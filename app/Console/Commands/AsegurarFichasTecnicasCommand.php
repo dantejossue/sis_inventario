@@ -29,7 +29,7 @@ class AsegurarFichasTecnicasCommand extends Command
         $porCategoria = [];
 
         // Los dados de baja lógica (soft delete) quedan fuera, igual que en siga:sync.
-        $pendientes = Activo::with('categoria', 'modelo.categoriaActivo')
+        $pendientes = Activo::with('categoria')
             ->whereDoesntHave('activoTecnico')
             ->orderBy('id_activo');
 

@@ -74,7 +74,8 @@ class MovimientoController extends Controller
     public function show(int $id)
     {
         $mov = Movimiento::with([
-            'detalles.activo.modelo.marca',
+            'detalles.activo.marca',
+            'detalles.activo.modelo',
             'detalles.activo.categoria',
             'detalles.responsableOrigen',
             'detalles.responsableDestino',
@@ -472,7 +473,7 @@ class MovimientoController extends Controller
         $ubicacionesPorId = Ubicacion::get(['id_ubicacion', 'id_ubicacion_padre', 'nombre'])
             ->keyBy('id_ubicacion');
 
-        return Activo::with('modelo.marca', 'modelo.categoriaActivo', 'ubicacion.sede', 'responsable', 'categoria', 'activoTecnico')
+        return Activo::with('marca', 'modelo', 'ubicacion.sede', 'responsable', 'categoria', 'activoTecnico')
             ->whereIn('id_activo', $ids)
             ->get()
             ->map(fn($a) => ActivoController::formatActivo($a, $ubicacionesPorId))

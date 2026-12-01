@@ -36,7 +36,7 @@ class ActivoController extends Controller
         $ubicacionesPorId = Ubicacion::get(['id_ubicacion', 'id_ubicacion_padre', 'nombre'])
             ->keyBy('id_ubicacion');
 
-        $activos = Activo::with('modelo.marca', 'modelo.categoriaActivo', 'ubicacion.sede', 'responsable', 'categoria', 'activoTecnico')
+        $activos = Activo::with('marca', 'modelo', 'ubicacion.sede', 'responsable', 'categoria', 'activoTecnico')
             ->get()
             ->map(fn($a) => static::formatActivo($a, $ubicacionesPorId))
             ->values();
@@ -178,8 +178,8 @@ class ActivoController extends Controller
     public function show(int $id)
     {
         $activo = Activo::with([
-            'modelo.marca',
-            'modelo.categoriaActivo',
+            'marca',
+            'modelo',
             'categoria',
             'responsable.sedeDependencia.dependencia',
             'responsable.sedeDependencia.sede',
@@ -768,7 +768,7 @@ class ActivoController extends Controller
      */
     public function etiquetas(Request $request)
     {
-        $query = Activo::with('modelo.marca')->orderBy('codigo_interno');
+        $query = Activo::with('marca', 'modelo')->orderBy('codigo_interno');
 
         if ($request->filled('ids')) {
             $ids = collect(explode(',', $request->ids))
@@ -782,7 +782,7 @@ class ActivoController extends Controller
             return [
                 'codigo_interno'     => $a->codigo_interno,
                 'codigo_patrimonial' => $a->codigo_patrimonial,
-                'modelo'             => trim(($a->modelo?->marca?->nombre ?? '') . ' ' . ($a->modelo?->nombre ?? '')),
+                'modelo'             => $a->marcaModelo(),
                 'qr_url'             => route('activos.qr', $a->ensureQrToken()),
             ];
         })->values();
@@ -1030,7 +1030,7 @@ class ActivoController extends Controller
             'garantia_fin'          => optional($a->garantia_fin)->format('Y-m-d'),
             'observaciones'         => $a->observaciones,
             'modelo_nombre'         => $a->modelo?->nombre ?? '—',
-            'marca_nombre'          => $a->modelo?->marca?->nombre ?? '—',
+            'marca_nombre'          => $a->marca?->nombre ?? '—',
             'categoria_nombre'      => $a->categoriaEfectiva()?->nombre ?? '—',
             'categoria_icono'       => $a->categoriaEfectiva()?->icono ?: 'bx-package',
             'condicion_nombre'      => $a->condicionLabel(),

@@ -537,7 +537,7 @@
               @php
                 $activo = $detalle->activo;
 
-                $modelo = trim(($activo?->modelo?->marca?->nombre ?? '') . ' ' . ($activo?->modelo?->nombre ?? ''));
+                $modelo = $activo?->marcaModelo() ?? '';
 
                 $categoriaIcono = $activo?->categoria?->icono ?? 'bx-desktop';
 

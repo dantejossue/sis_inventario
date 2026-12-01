@@ -39,7 +39,8 @@ class BajaActivoController extends Controller
 
     /** Relaciones que se cargan para formatear una baja. */
     private const RELACIONES = [
-        'activo.modelo.marca',
+        'activo.marca',
+        'activo.modelo',
         'activo.categoria',
         'activo.responsable',
         'mantenimientoOrigen',
@@ -62,7 +63,7 @@ class BajaActivoController extends Controller
         $conBajaAbierta = BajaActivo::whereIn('estado', BajaActivo::ESTADOS_ABIERTOS)
             ->pluck('id_activo');
 
-        $activos = Activo::with('modelo.marca', 'categoria')
+        $activos = Activo::with('marca', 'modelo', 'categoria')
             ->whereNotIn('id_activo', $conBajaAbierta)
             ->where('situacion_actual', '!=', 'DADO_DE_BAJA')
             ->orderBy('codigo_interno')
@@ -70,7 +71,7 @@ class BajaActivoController extends Controller
             ->map(fn($a) => [
                 'id_activo'      => $a->id_activo,
                 'codigo_interno' => $a->codigo_interno,
-                'modelo'         => trim(($a->modelo?->marca?->nombre ?? '') . ' ' . ($a->modelo?->nombre ?? '')),
+                'modelo'         => $a->marcaModelo(),
                 'categoria' => [
                     'nombre' => $a->categoria?->nombre,
                     'icono'  => $a->categoria?->icono,
@@ -341,7 +342,7 @@ class BajaActivoController extends Controller
             'id_activo'           => $b->id_activo,
             'activo_codigo'       => $a?->codigo_interno,
             'activo_patrimonial'  => $a?->codigo_patrimonial,
-            'activo_modelo'       => trim(($a?->modelo?->marca?->nombre ?? '') . ' ' . ($a?->modelo?->nombre ?? '')),
+            'activo_modelo'       => $a?->marcaModelo() ?? '',
             'activo_categoria'    => $a?->categoria?->nombre,
             'activo_categoria_icono' => $a?->categoria?->icono,
             'activo_situacion'    => $a ? $a->situacionLabel() : null,

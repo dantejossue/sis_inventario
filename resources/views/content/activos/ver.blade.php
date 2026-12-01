@@ -65,8 +65,8 @@
   $fmtMoneda = fn($v) => $v !== null ? 'S/ ' . number_format((float) $v, 2) : null;
   $nombreUsuario = fn($u) => $u?->colaborador?->nombre_completo ?: $u?->nombre_usuario ?? '—';
 
-  $categoria = $activo->categoria ?? $activo->modelo?->categoriaActivo;
-  $marcaModelo = trim(($activo->modelo?->marca?->nombre ?? '') . ' ' . ($activo->modelo?->nombre ?? ''));
+  $categoria = $activo->categoria;
+  $marcaModelo = $activo->marcaModelo();
   $titulo =
       trim(($categoria ? $tipoLegible($categoria->nombre) . ' ' : '') . $marcaModelo) ?:
       'Activo #' . $activo->id_activo;
@@ -503,7 +503,7 @@
 
                     <div class="data-list-item">
                       <span>Marca</span>
-                      <strong>{{ $activo->modelo?->marca?->nombre ?? '—' }}</strong>
+                      <strong>{{ $activo->marca?->nombre ?? '—' }}</strong>
                     </div>
 
                     <div class="data-list-item">

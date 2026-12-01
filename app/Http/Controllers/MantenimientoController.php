@@ -41,7 +41,8 @@ class MantenimientoController extends Controller
 
     /** Relaciones que se cargan para formatear un mantenimiento. */
     private const RELACIONES = [
-        'activo.modelo.marca',
+        'activo.marca',
+        'activo.modelo',
         'activo.categoria',
         'activo.responsable',
         'solicitadoPor',
@@ -65,7 +66,7 @@ class MantenimientoController extends Controller
         $conMantAbierto = Mantenimiento::whereIn('estado', Mantenimiento::ESTADOS_ABIERTOS)
             ->pluck('id_activo');
 
-        $activos = Activo::with('modelo.marca', 'categoria')
+        $activos = Activo::with('marca', 'modelo', 'categoria')
             ->whereNotIn('id_activo', $conMantAbierto)
             ->where('situacion_actual', '!=', 'DADO_DE_BAJA')
             ->orderBy('codigo_interno')
@@ -74,9 +75,7 @@ class MantenimientoController extends Controller
                 'id_activo'          => $activo->id_activo,
                 'codigo_interno'     => $activo->codigo_interno,
                 'codigo_patrimonial' => $activo->codigo_patrimonial,
-                'modelo'             => trim(
-                    ($activo->modelo?->marca?->nombre ?? '') . ' ' . ($activo->modelo?->nombre ?? '')
-                ),
+                'modelo'             => $activo->marcaModelo(),
                 'categoria' => [
                     'nombre' => $activo->categoria?->nombre,
                     'icono'  => $activo->categoria?->icono,
@@ -500,7 +499,7 @@ class MantenimientoController extends Controller
 
             'activo_codigo'       => $a?->codigo_interno,
             'activo_patrimonial'  => $a?->codigo_patrimonial,
-            'activo_modelo'       => trim(($a?->modelo?->marca?->nombre ?? '') . ' ' . ($a?->modelo?->nombre ?? '')),
+            'activo_modelo'       => $a?->marcaModelo() ?? '',
             'activo_categoria'    => $a?->categoria?->nombre,
             'activo_categoria_icono' => $a?->categoria?->icono,
             'activo_responsable'  => $a?->responsable?->nombre_completo,

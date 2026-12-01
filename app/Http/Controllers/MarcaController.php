@@ -6,6 +6,7 @@ use App\Models\CategoriaActivo;
 use App\Models\Marca;
 use App\Models\Modelo;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class MarcaController extends Controller
 {
@@ -94,18 +95,15 @@ class MarcaController extends Controller
             'id_categoria' => 'nullable|integer|exists:categoria_activo,id_categoria',
             'nombre'      => [
                 'required', 'string', 'max:150',
-                \Illuminate\Validation\Rule::unique('modelo')->where(function ($query) use ($request) {
-                    return $query
-                        ->where('id_marca', $request->id_marca)
-                        ->where('id_categoria', $request->id_categoria ?? null);
-                }),
+                // El nombre es único por marca (la categoría solo es una sugerencia).
+                \Illuminate\Validation\Rule::unique('modelo')->where('id_marca', $request->id_marca),
             ],
             'descripcion' => 'nullable|string|max:255',
         ], [
             'id_marca.required' => 'Debes seleccionar una marca.',
             'id_marca.exists'   => 'La marca seleccionada no es válida.',
             'nombre.required'   => 'El nombre del modelo es obligatorio.',
-            'nombre.unique'     => 'Ya existe un modelo con ese nombre para esta marca y categoría.',
+            'nombre.unique'     => 'Ya existe un modelo con ese nombre para esta marca.',
         ]);
 
         $modelo = Modelo::create([
@@ -138,19 +136,23 @@ class MarcaController extends Controller
             'id_categoria' => 'nullable|integer|exists:categoria_activo,id_categoria',
             'nombre'      => [
                 'required', 'string', 'max:150',
-                \Illuminate\Validation\Rule::unique('modelo')->where(function ($query) use ($request) {
-                    return $query
-                        ->where('id_marca', $request->id_marca)
-                        ->where('id_categoria', $request->id_categoria ?? null);
-                })->ignore($id, 'id_modelo'),
+                \Illuminate\Validation\Rule::unique('modelo')->where('id_marca', $request->id_marca)->ignore($id, 'id_modelo'),
             ],
             'descripcion' => 'nullable|string|max:255',
         ], [
             'id_marca.required' => 'Debes seleccionar una marca.',
             'id_marca.exists'   => 'La marca seleccionada no es válida.',
             'nombre.required'   => 'El nombre del modelo es obligatorio.',
-            'nombre.unique'     => 'Ya existe un modelo con ese nombre para esta marca y categoría.',
+            'nombre.unique'     => 'Ya existe un modelo con ese nombre para esta marca.',
         ]);
+
+        // Cambiar la marca de un modelo en uso dejaría a sus activos con un modelo de
+        // otra marca (la base de datos lo impide): primero hay que reasignarlos.
+        if ((int) $request->id_marca !== $modelo->id_marca && $modelo->activos()->withTrashed()->exists()) {
+            throw ValidationException::withMessages([
+                'id_marca' => 'No se puede cambiar la marca de un modelo que tienen activos: cámbiales el modelo primero.',
+            ]);
+        }
 
         $modelo->update([
             'id_marca'    => $request->id_marca,

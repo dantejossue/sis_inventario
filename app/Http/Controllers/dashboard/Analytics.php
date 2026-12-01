@@ -181,7 +181,7 @@ class Analytics extends Controller
 
     // ── Garantías próximas a vencer (siguientes 90 días) ───────────────────
     $hoy = Carbon::today();
-    $garantiasPorVencer = Activo::with('modelo.marca')
+    $garantiasPorVencer = Activo::with('marca', 'modelo')
       ->whereNotNull('garantia_fin')
       ->whereBetween('garantia_fin', [$hoy, $hoy->copy()->addDays(90)])
       ->orderBy('garantia_fin')
@@ -195,7 +195,7 @@ class Analytics extends Controller
       ->get();
 
     // ── Mantenimientos abiertos (equipos intervenidos) ─────────────────────
-    $mantenimientosAbiertos = Mantenimiento::with('activo.modelo.marca', 'tecnicoResponsable')
+    $mantenimientosAbiertos = Mantenimiento::with('activo.marca', 'activo.modelo', 'tecnicoResponsable')
       ->whereIn('estado', Mantenimiento::ESTADOS_ABIERTOS)
       ->orderByDesc('id_mantenimiento')
       ->take(6)
