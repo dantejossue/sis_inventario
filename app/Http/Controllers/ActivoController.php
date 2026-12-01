@@ -489,7 +489,7 @@ class ActivoController extends Controller
             'observaciones'       => 'nullable|string',
             'id_responsable_actual' => 'required|integer|exists:colaboradores,id_colaborador',
             'id_ubicacion_actual'   => ['required', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
-        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales(), self::MENSAJES_CATALOGO + [
+        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales($activo), self::MENSAJES_CATALOGO + [
             'condicion_actual.required'     => 'La condición es obligatoria.',
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
@@ -649,6 +649,7 @@ class ActivoController extends Controller
         'id_categoria.required' => 'Selecciona la categoría del activo.',
         'id_marca.required'     => 'Selecciona la marca del activo.',
         'id_modelo.exists'      => 'El modelo elegido no es de la marca seleccionada.',
+        'codigo_siga.unique'    => 'Ese código SIGA ya lo tiene otro activo.',
     ];
 
     /**
@@ -693,10 +694,14 @@ class ActivoController extends Controller
     // ──────────────────────────────────────────────────────────────────
 
     /** Reglas de los datos patrimoniales referenciales y documentos adjuntos. */
-    private function reglasPatrimoniales(): array
+    private function reglasPatrimoniales(?Activo $activo = null): array
     {
         return [
-            'codigo_siga'         => 'nullable|string|max:60',
+            // Un registro de SIGA es un solo activo (UNIQUE activo_codigo_siga_unique).
+            'codigo_siga'         => [
+                'nullable', 'string', 'max:60',
+                Rule::unique('activo', 'codigo_siga')->ignore($activo?->id_activo, 'id_activo'),
+            ],
             'numero_pecosa'       => 'nullable|string|max:60',
             'numero_orden_compra' => 'nullable|string|max:80',
             'fecha_alta_siga'     => 'nullable|date',

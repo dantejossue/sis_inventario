@@ -361,7 +361,7 @@ class ActivoImportController extends Controller
         $creados = [];
         $errores = [];
         $avisos = [];
-        $vistos = ['patrimonial' => [], 'interno' => []];
+        $vistos = ['patrimonial' => [], 'interno' => [], 'siga' => []];
 
         $numeroFila = 1; // fila 1 = encabezados
         foreach ($filas as $fila) {
@@ -392,6 +392,9 @@ class ActivoImportController extends Controller
                     $error = 'Ya existe un activo registrado con ese código patrimonial.';
                 } elseif ($ci !== null && Activo::withTrashed()->where('codigo_interno', $ci)->exists()) {
                     $error = 'Ya existe un activo registrado con ese código interno.';
+                } elseif (($cs = $campos['activo']['codigo_siga']) !== null
+                    && (isset($vistos['siga'][$cs]) || Activo::withTrashed()->where('codigo_siga', $cs)->exists())) {
+                    $error = 'Ese CODIGO_SIGA ya lo tiene otro activo (un registro de SIGA es un solo activo).';
                 }
             }
 
@@ -403,6 +406,9 @@ class ActivoImportController extends Controller
             $vistos['patrimonial'][$campos['activo']['codigo_patrimonial']] = $numeroFila;
             if ($campos['activo']['codigo_interno'] !== null) {
                 $vistos['interno'][$campos['activo']['codigo_interno']] = $numeroFila;
+            }
+            if ($campos['activo']['codigo_siga'] !== null) {
+                $vistos['siga'][$campos['activo']['codigo_siga']] = $numeroFila;
             }
 
             $activo = DB::transaction(function () use ($campos) {

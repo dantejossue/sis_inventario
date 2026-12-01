@@ -121,6 +121,18 @@ class MarcaDelActivoTest extends TestCase
         ]);
     }
 
+    public function test_un_codigo_siga_no_se_repite(): void
+    {
+        $this->nuevoActivo(['id_marca' => $this->idHp, 'codigo_siga' => '1372-1-1']);
+        // Varios activos sin codigo_siga sí se permiten.
+        $this->nuevoActivo(['id_marca' => $this->idHp]);
+        $this->nuevoActivo(['id_marca' => $this->idHp]);
+
+        $this->expectException(QueryException::class);
+
+        $this->nuevoActivo(['id_marca' => $this->idHp, 'codigo_siga' => '1372-1-1']);
+    }
+
     public function test_la_categoria_es_la_del_activo_aunque_el_modelo_sugiera_otra(): void
     {
         DB::table('modelo')->where('id_modelo', $this->idProdesk)->update(['id_categoria' => $this->idCategoria('Laptop')]);

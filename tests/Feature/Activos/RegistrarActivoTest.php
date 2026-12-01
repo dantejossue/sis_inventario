@@ -87,6 +87,14 @@ class RegistrarActivoTest extends TestCase
         $this->assertSame(0, Activo::count());
     }
 
+    public function test_un_codigo_siga_que_ya_tiene_otro_activo_se_rechaza(): void
+    {
+        $this->registrar(['codigo_siga' => '1372-1-500'])->assertSessionHasNoErrors();
+
+        $this->registrar(['codigo_patrimonial' => '740899500002', 'numero_serie' => 'OTRA', 'codigo_siga' => '1372-1-500'])
+            ->assertSessionHasErrors('codigo_siga');
+    }
+
     public function test_el_formulario_ofrece_marcas_y_modelos_con_su_marca(): void
     {
         $this->get(route('activos.create'))

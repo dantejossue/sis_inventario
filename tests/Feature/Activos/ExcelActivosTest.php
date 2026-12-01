@@ -131,6 +131,17 @@ class ExcelActivosTest extends TestCase
             ->assertJsonPath('errores.0.motivo', fn (string $m) => str_contains($m, '12 dígitos'));
     }
 
+    public function test_un_codigo_siga_repetido_se_rechaza(): void
+    {
+        $this->importar(
+            $this->fila(['CODIGO_SIGA' => '1372-1-700']),
+            $this->fila(['CODIGO_PATRIMONIAL' => '740899500002', 'CODIGO_SIGA' => '1372-1-700']),
+        )
+            ->assertJsonPath('resumen.creados', 1)
+            ->assertJsonPath('errores.0.fila', 3)
+            ->assertJsonPath('errores.0.motivo', fn (string $m) => str_contains($m, 'CODIGO_SIGA'));
+    }
+
     public function test_la_serie_solo_puede_faltar_si_trae_codigo_siga(): void
     {
         $this->importar(
