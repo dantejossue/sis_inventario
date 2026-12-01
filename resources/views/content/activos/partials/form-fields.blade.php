@@ -111,7 +111,8 @@
               <input type="text" class="form-control @error('numero_serie') is-invalid @enderror" id="numero_serie"
                 name="numero_serie" value="{{ old('numero_serie', $activo?->numero_serie) }}"
                 placeholder="Ej: 5CD123456">
-              <label>Número de Serie <span class="text-danger">*</span></label>
+              {{-- En activos de SIGA la serie no es obligatoria: es la que trae SIGA. --}}
+              <label>Número de Serie @unless ($activo?->codigo_siga)<span class="text-danger">*</span>@endunless</label>
               @error('numero_serie')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror

@@ -83,6 +83,13 @@
     @csrf
     @method('PUT')
 
+    @if ($avisoSerie)
+      <div class="alert alert-warning d-flex align-items-start mb-4" role="alert">
+        <i class="bx bx-error me-2 mt-1"></i>
+        <div>{{ $avisoSerie }}</div>
+      </div>
+    @endif
+
     @include('content.activos.partials.form-fields')
 
     <div class="d-flex justify-content-end gap-2 mt-2">

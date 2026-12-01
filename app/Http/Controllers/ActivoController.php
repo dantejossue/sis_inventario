@@ -13,6 +13,7 @@ use App\Models\DocumentoAdjunto;
 use App\Models\Mantenimiento;
 use App\Models\Modelo;
 use App\Models\Ubicacion;
+use App\Support\NumeroSerie;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -150,7 +151,10 @@ class ActivoController extends Controller
             'categorias' => $categorias,
         ] = $this->catalogos();
 
-        return view('content.activos.edit', compact('activo', 'modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias'));
+        // Aviso (no bloqueo) si otros activos tienen la misma serie normalizada.
+        $avisoSerie = NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo);
+
+        return view('content.activos.edit', compact('activo', 'modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias', 'avisoSerie'));
     }
 
     /**
@@ -429,7 +433,9 @@ class ActivoController extends Controller
             'condicion'      => $activo->condicion_actual,
         ]);
 
-        return redirect()->route('activos.index')->with('success', 'Activo registrado correctamente.');
+        return redirect()->route('activos.index')
+            ->with('success', 'Activo registrado correctamente.')
+            ->with('warning', NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo));
     }
 
     public function update(Request $request, int $id)
@@ -444,7 +450,11 @@ class ActivoController extends Controller
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
             'codigo_patrimonial'  => "required|string|max:100|unique:activo,codigo_patrimonial,{$id},id_activo",
             'codigo_interno'      => "required|string|max:50|unique:activo,codigo_interno,{$id},id_activo",
-            'numero_serie'        => "required|string|max:150|unique:activo,numero_serie,{$id},id_activo",
+            // Activos de SIGA: la serie es la que trae SIGA (vacía, "S/S" o repetida en kits),
+            // así que no se exige ni se bloquea; si se repite, solo se avisa al guardar.
+            'numero_serie'        => $activo->codigo_siga !== null
+                ? 'nullable|string|max:150'
+                : "required|string|max:150|unique:activo,numero_serie,{$id},id_activo",
             'descripcion'         => 'nullable|string|max:255',
             'imagen'              => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'fecha_adquisicion'   => 'nullable|date',
@@ -528,7 +538,9 @@ class ActivoController extends Controller
             AuditoriaCambio::registrar('ACTIVO', $activo->id_activo, 'ACTUALIZAR', $antes, $despues);
         }
 
-        return redirect()->route('activos.index')->with('success', 'Activo actualizado correctamente.');
+        return redirect()->route('activos.index')
+            ->with('success', 'Activo actualizado correctamente.')
+            ->with('warning', NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo));
     }
 
     public function destroy(int $id)

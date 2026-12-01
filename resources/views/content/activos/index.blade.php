@@ -50,6 +50,13 @@
     </div>
   @endif
 
+  @if (session('warning'))
+    <div class="alert alert-warning alert-dismissible fade show mb-4 d-flex align-items-center" role="alert">
+      <i class="bx bx-error me-2"></i> {{ session('warning') }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  @endif
+
   @php
     $acts = collect($activos);
     // Cifras calculadas en ActivoController::kpisListado(); "Total" no incluye las bajas.
