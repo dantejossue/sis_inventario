@@ -60,48 +60,57 @@
           </div> --}}
 
 
-          <div class="col-md-12">
-            <div class="form-floating form-floating-outline">
-              <select class="form-select @error('id_modelo') is-invalid @enderror" id="id_modelo" name="id_modelo">
-                <option value="">Seleccionar modelo...</option>
-                @foreach ($modelos as $m)
-                  <option value="{{ $m['id_modelo'] }}" data-ficha="{{ $m['requiere_ficha'] ? 1 : 0 }}"
-                    data-marca="{{ $m['marca_nombre'] }}" data-modelo="{{ $m['nombre'] }}"
-                    data-categoria="{{ $m['categoria_nombre'] }}" data-icono="{{ $m['categoria_icono'] }}"
-                    data-id-categoria="{{ $m['id_categoria'] }}"
-                    {{ old('id_modelo', $activo?->id_modelo) == $m['id_modelo'] ? 'selected' : '' }}>
-                    {{ $m['marca_nombre'] }} — {{ $m['nombre'] }}
-                    @if ($m['categoria_nombre'])
-                      ({{ $m['categoria_nombre'] }})
-                    @endif
-                  </option>
-                @endforeach
-              </select>
-              {{-- Opcional solo si el activo ya no tenía modelo (SIGA sin marca). --}}
-              <label>Modelo @unless ($activo && $activo->id_modelo === null)<span class="text-danger">*</span>@endunless</label>
-              @error('id_modelo')
-                <div class="invalid-feedback">{{ $message }}</div>
-              @enderror
-            </div>
-          </div>
-
-          {{-- Solo para modelos sin categoría (líneas mixtas, kits, "SIN MODELO"):
-           la categoría la define el activo. El JS lo muestra/oculta según el modelo. --}}
-          <div class="col-md-12 d-none" id="categoria-activo-wrap">
+          {{-- Cascada categoría → marca → modelo (fase 2): la categoría y la marca son
+           del activo; el modelo es opcional y solo se ofrecen los de la marca elegida
+           (activos-form.js los arma desde data-modelos). --}}
+          <div class="col-md-4">
             <div class="form-floating form-floating-outline">
               <select class="form-select @error('id_categoria') is-invalid @enderror" id="id_categoria"
                 name="id_categoria">
                 <option value="">Seleccionar categoría...</option>
                 @foreach ($categorias as $c)
                   <option value="{{ $c->id_categoria }}" data-ficha="{{ $c->requiere_ficha_tecnica ? 1 : 0 }}"
+                    data-icono="{{ $c->icono ?: 'bx-package' }}"
                     {{ old('id_categoria', $activo?->id_categoria) == $c->id_categoria ? 'selected' : '' }}>
                     {{ $c->nombre }}
                   </option>
                 @endforeach
               </select>
-              <label>Categoría del activo <span class="text-danger">*</span></label>
-              <div class="form-text">El modelo elegido no tiene categoría propia; indica qué tipo de equipo es.</div>
+              <label>Categoría <span class="text-danger">*</span></label>
               @error('id_categoria')
+                <div class="invalid-feedback">{{ $message }}</div>
+              @enderror
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="form-floating form-floating-outline">
+              <select class="form-select @error('id_marca') is-invalid @enderror" id="id_marca" name="id_marca">
+                <option value="">{{ $activo && $activo->id_marca === null ? 'Sin marca' : 'Seleccionar marca...' }}</option>
+                @foreach ($marcas as $mk)
+                  <option value="{{ $mk->id_marca }}"
+                    {{ old('id_marca', $activo?->id_marca) == $mk->id_marca ? 'selected' : '' }}>
+                    {{ $mk->nombre }}
+                  </option>
+                @endforeach
+              </select>
+              {{-- Opcional solo si el activo ya no tenía marca (SIGA "S/M" o "SIN MARCA"). --}}
+              <label>Marca @unless ($activo && $activo->id_marca === null)<span class="text-danger">*</span>@endunless</label>
+              @error('id_marca')
+                <div class="invalid-feedback">{{ $message }}</div>
+              @enderror
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="form-floating form-floating-outline">
+              <select class="form-select @error('id_modelo') is-invalid @enderror" id="id_modelo" name="id_modelo"
+                data-modelos="{{ json_encode($modelos) }}"
+                data-inicial="{{ old('id_modelo', $activo?->id_modelo) }}">
+                <option value="">Sin modelo</option>
+              </select>
+              <label>Modelo</label>
+              @error('id_modelo')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror
             </div>
@@ -344,12 +353,11 @@
       </div>
     </div>
 
-    {{-- Card 3: Ficha Técnica TI — solo visible si la categoría del modelo la requiere.
-     El JS (activos-form.js) muestra/oculta esta card según el modelo elegido. --}}
+    {{-- Card 3: Ficha Técnica TI — solo visible si la categoría del activo la requiere.
+     El JS (activos-form.js) muestra/oculta esta card según la categoría elegida. Una
+     ficha existente nunca se borra, aunque la categoría deje de requerirla. --}}
     @php $tec = $activo?->activoTecnico; @endphp
-    <div class="card mb-4 rounded-4" id="ficha-tecnica-wrap"
-      data-requiere-activo="{{ $activo?->requiereFichaTecnica() ? 1 : 0 }}"
-      data-modelo-inicial="{{ $activo?->id_modelo }}" data-editando="{{ $activo ? 1 : 0 }}">
+    <div class="card mb-4 rounded-4" id="ficha-tecnica-wrap">
       <div class="card-header border-bottom py-4 bg-label-primary rounded-top-4">
         <h6 class="mb-0 fw-bold d-flex align-items-center"><i class="bx bx-chip me-2 text-primary"></i>Ficha Técnica
           TI

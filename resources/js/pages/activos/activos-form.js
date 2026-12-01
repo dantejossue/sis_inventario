@@ -4,50 +4,64 @@ import $ from 'jquery';
 // (ambas vistas usan el mismo partial form-fields, con los mismos IDs).
 // La ubicación ya NO usa Select2: se elige mediante el árbol modal.
 $(function () {
-  $('#id_modelo, #condicion_actual, #id_responsable_actual').select2({
+  $('#id_categoria, #id_marca, #id_modelo, #condicion_actual, #id_responsable_actual').select2({
     width: '100%',
     placeholder: 'Seleccionar...'
   });
 
-  // Ficha Técnica TI: visible si la categoría del modelo elegido la requiere
-  // (el <option> trae data-ficha="1|0", calculado en el servidor). Sin modelo
-  // elegido (activos S/M de SIGA) manda la categoría actual del activo.
+  // Cascada categoría → marca → modelo (fase 2). La categoría es la del activo
+  // (decide la ficha técnica); el modelo es opcional y solo se ofrecen los de la
+  // marca elegida: primero los que sugieren la categoría del activo.
+  const $categoria = $('#id_categoria');
+  const $marca = $('#id_marca');
   const $modelo = $('#id_modelo');
   const $ficha = $('#ficha-tecnica-wrap');
+  const modelos = $modelo.data('modelos') || [];
+  let modeloElegido = String($modelo.data('inicial') ?? '');
 
-  // Modelo sin categoría propia (línea mixta, kit, "SIN MODELO"): la categoría
-  // se elige en el activo y es la que decide la ficha técnica.
-  const $categoria = $('#id_categoria');
-  const $categoriaWrap = $('#categoria-activo-wrap');
-  const modeloSinCategoria = () => {
-    const $opt = $modelo.find('option:selected');
-    return Boolean($opt.val()) && !$opt.data('id-categoria');
-  };
+  function armarModelos() {
+    const idMarca = String($marca.val() || '');
+    const idCategoria = String($categoria.val() || '');
 
-  function toggleFichaTecnica() {
-    const $opt = $modelo.find('option:selected');
-    const sinCategoria = modeloSinCategoria();
-    $categoriaWrap.toggleClass('d-none', !sinCategoria);
+    $modelo.empty().append(new Option('Sin modelo', '', false, modeloElegido === ''));
 
-    // Al editar, mientras no se cambie el modelo, la categoría es la del activo
-    // (el servidor la conserva): ella decide si se muestra la ficha.
-    const mismoModeloAlEditar =
-      $ficha.data('editando') == 1 && String($opt.val() ?? '') === String($ficha.data('modelo-inicial') ?? '');
+    const deLaMarca = idMarca ? modelos.filter(m => String(m.id_marca) === idMarca) : [];
+    const sugeridos = deLaMarca.filter(m => idCategoria && String(m.id_categoria) === idCategoria);
+    const otros = deLaMarca.filter(m => !sugeridos.includes(m));
 
-    let requiere;
-    if (!$opt.val() || (mismoModeloAlEditar && !sinCategoria)) {
-      requiere = $ficha.data('requiere-activo') == 1;
-    } else if (sinCategoria) {
-      requiere = $categoria.find('option:selected').data('ficha') == 1;
-    } else {
-      requiere = $opt.data('ficha') == 1;
-    }
-    $ficha.toggleClass('d-none', !requiere);
+    const grupo = (etiqueta, lista, conCategoria) => {
+      if (!lista.length) return;
+      const $grupo = $('<optgroup>').attr('label', etiqueta);
+      lista.forEach(m => {
+        const texto = conCategoria && m.categoria_nombre ? `${m.nombre} (${m.categoria_nombre})` : m.nombre;
+        const elegido = String(m.id_modelo) === modeloElegido;
+        $grupo.append(new Option(texto, m.id_modelo, elegido, elegido));
+      });
+      $modelo.append($grupo);
+    };
+    grupo('Sugeridos para la categoría', sugeridos, false);
+    grupo(sugeridos.length ? 'Otros modelos de la marca' : 'Modelos de la marca', otros, true);
+
+    // Un modelo de otra marca no se conserva al cambiar de marca.
+    if (!deLaMarca.some(m => String(m.id_modelo) === modeloElegido)) modeloElegido = '';
+    $modelo.val(modeloElegido).prop('disabled', !idMarca).trigger('change.select2');
   }
 
-  $modelo.on('change', toggleFichaTecnica);
-  $categoria.on('change', toggleFichaTecnica);
-  toggleFichaTecnica(); // estado inicial (modo editar / validación fallida)
+  // Ficha Técnica TI: visible si la categoría del activo la requiere.
+  function toggleFichaTecnica() {
+    $ficha.toggleClass('d-none', $categoria.find('option:selected').data('ficha') != 1);
+  }
+
+  $categoria.on('change', () => {
+    armarModelos();
+    toggleFichaTecnica();
+  });
+  $marca.on('change', armarModelos);
+  $modelo.on('change', () => {
+    modeloElegido = String($modelo.val() || '');
+  });
+  armarModelos(); // estado inicial (modo editar / validación fallida)
+  toggleFichaTecnica();
 
   // ── Resumen del activo en vivo ────────────────────────────────────────────
   const setText = (id, val) => {
@@ -56,12 +70,12 @@ $(function () {
   };
 
   function actualizarResumen() {
-    const opt = $modelo.find('option:selected');
-    const marca = opt.data('marca') || '';
-    const modelo = opt.data('modelo') || '';
-    const categoria = opt.data('categoria')
-      || (modeloSinCategoria() && $categoria.val() ? $categoria.find('option:selected').text().trim() : '—');
-    const icono = opt.data('icono') || 'bx-box';
+    const $catSel = $categoria.find('option:selected');
+    const marca = $marca.val() ? $marca.find('option:selected').text().trim() : '';
+    const modeloSel = modelos.find(m => String(m.id_modelo) === String($modelo.val() || ''));
+    const modelo = modeloSel ? modeloSel.nombre : '';
+    const categoria = $categoria.val() ? $catSel.text().trim() : '—';
+    const icono = $catSel.data('icono') || 'bx-box';
 
     const codigo = ($('#codigo_patrimonial').val() || $('#codigo_interno').val() || '').trim().toUpperCase() || '—';
     const condSel = document.querySelector('#condicion_actual option:checked');
@@ -85,7 +99,7 @@ $(function () {
     if (ico) ico.className = 'bx ' + icono + ' fs-4';
   }
 
-  $('#id_modelo, #id_categoria, #condicion_actual, #id_responsable_actual').on('change', actualizarResumen);
+  $('#id_categoria, #id_marca, #id_modelo, #condicion_actual, #id_responsable_actual').on('change', actualizarResumen);
   $('#codigo_interno, #codigo_patrimonial').on('input', actualizarResumen);
   actualizarResumen();
 

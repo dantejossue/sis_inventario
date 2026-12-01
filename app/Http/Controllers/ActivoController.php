@@ -11,6 +11,7 @@ use App\Models\Colaborador;
 use App\Models\DetalleMovimientoActivo;
 use App\Models\DocumentoAdjunto;
 use App\Models\Mantenimiento;
+use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\Ubicacion;
 use App\Support\NumeroSerie;
@@ -87,27 +88,38 @@ class ActivoController extends Controller
         ];
     }
 
-    private function catalogos(): array
+    /**
+     * Catálogos del formulario en cascada categoría → marca → modelo. Solo los
+     * ACTIVOS, más los que ya tiene el activo editado (aunque estén inactivos)
+     * para no perderlos al guardar.
+     */
+    private function catalogos(?Activo $activo = null): array
     {
+        $activosOEnUso = fn (string $columna, $valor) => fn ($q) => $q
+            ->where('estado', 'ACTIVO')
+            ->when($valor !== null, fn ($q) => $q->orWhere($columna, $valor));
+
         return [
-            'modelos' => Modelo::with('marca', 'categoriaActivo')
-                ->where('estado', 'ACTIVO')
+            // Modelos de todas las marcas: el JS muestra solo los de la marca elegida,
+            // primero los que sugieren la categoría del activo.
+            'modelos' => Modelo::with('categoriaActivo:id_categoria,nombre')
+                ->where($activosOEnUso('id_modelo', $activo?->id_modelo))
                 ->orderBy('nombre')
                 ->get()
                 ->map(fn($m) => [
                     'id_modelo'        => $m->id_modelo,
+                    'id_marca'         => $m->id_marca,
                     'nombre'           => $m->nombre,
-                    'marca_nombre'     => $m->marca->nombre,
-                    'categoria_nombre' => $m->categoriaActivo?->nombre ?? null,
-                    'categoria_icono'  => $m->categoriaActivo?->icono ?: 'bx-package',
                     'id_categoria'     => $m->id_categoria,
-                    'requiere_ficha'   => (bool) ($m->categoriaActivo?->requiere_ficha_tecnica),
-                ]),
-            // Para modelos sin categoría (líneas mixtas, kits, "SIN MODELO"):
-            // la categoría se elige en el activo.
-            'categorias' => CategoriaActivo::where('estado', 'ACTIVO')
+                    'categoria_nombre' => $m->categoriaActivo?->nombre,
+                ])
+                ->values(),
+            'marcas' => Marca::where($activosOEnUso('id_marca', $activo?->id_marca))
                 ->orderBy('nombre')
-                ->get(['id_categoria', 'nombre', 'requiere_ficha_tecnica']),
+                ->get(['id_marca', 'nombre']),
+            'categorias' => CategoriaActivo::where($activosOEnUso('id_categoria', $activo?->id_categoria))
+                ->orderBy('nombre')
+                ->get(['id_categoria', 'nombre', 'icono', 'requiere_ficha_tecnica']),
             // Condición/situación son ENUM directos (brief OTI): se ofrecen como
             // pares código→etiqueta, no como catálogo en BD.
             'condiciones' => Activo::CONDICION_LABELS,
@@ -128,6 +140,7 @@ class ActivoController extends Controller
     {
         [
             'modelos' => $modelos,
+            'marcas' => $marcas,
             'condiciones' => $condiciones,
             'situaciones' => $situaciones,
             'colaboradores' => $colaboradores,
@@ -135,7 +148,7 @@ class ActivoController extends Controller
             'categorias' => $categorias,
         ] = $this->catalogos();
 
-        return view('content.activos.create', compact('modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias') + ['activo' => null]);
+        return view('content.activos.create', compact('modelos', 'marcas', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias') + ['activo' => null]);
     }
 
     public function edit(int $id)
@@ -144,17 +157,18 @@ class ActivoController extends Controller
 
         [
             'modelos' => $modelos,
+            'marcas' => $marcas,
             'condiciones' => $condiciones,
             'situaciones' => $situaciones,
             'colaboradores' => $colaboradores,
             'ubicaciones' => $ubicaciones,
             'categorias' => $categorias,
-        ] = $this->catalogos();
+        ] = $this->catalogos($activo);
 
         // Aviso (no bloqueo) si otros activos tienen la misma serie normalizada.
         $avisoSerie = NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo);
 
-        return view('content.activos.edit', compact('activo', 'modelos', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias', 'avisoSerie'));
+        return view('content.activos.edit', compact('activo', 'modelos', 'marcas', 'condiciones', 'situaciones', 'colaboradores', 'ubicaciones', 'categorias', 'avisoSerie'));
     }
 
     /**
@@ -358,7 +372,9 @@ class ActivoController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'id_modelo'           => 'required|integer|exists:modelo,id_modelo',
+            'id_categoria'        => 'required|integer|exists:categoria_activo,id_categoria',
+            'id_marca'            => 'required|integer|exists:marca,id_marca',
+            'id_modelo'           => $this->reglaModeloDeLaMarca($request),
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
             'codigo_patrimonial'  => 'required|string|max:100|unique:activo,codigo_patrimonial',
             // Opcional al crear: si se deja vacío, Activo lo genera (TI- + id con 6 dígitos).
@@ -375,8 +391,7 @@ class ActivoController extends Controller
             'observaciones'       => 'nullable|string',
             'id_responsable_actual' => 'required|integer|exists:colaboradores,id_colaborador',
             'id_ubicacion_actual'   => ['required', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
-        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales(), [
-            'id_modelo.required'            => 'Debes seleccionar un modelo.',
+        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales(), self::MENSAJES_CATALOGO + [
             'condicion_actual.required'     => 'La condición es obligatoria.',
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
@@ -392,15 +407,15 @@ class ActivoController extends Controller
             'garantia_fin.after_or_equal'   => 'La fecha de fin de garantía debe ser igual o posterior al inicio.',
         ]);
 
-        $modelo = Modelo::findOrFail($request->id_modelo);
-        $idCategoria = $this->categoriaDelActivo($modelo, $request);
+        $idCategoria = (int) $request->id_categoria;
 
         // La situación es derivada del ciclo de vida: si nace con responsable
         // queda EN_USO; si no, DISPONIBLE (listo para prestar/transferir luego).
         $situacionInicial = $request->id_responsable_actual ? 'EN_USO' : 'DISPONIBLE';
 
         $activo = Activo::create([
-            'id_modelo'             => $request->id_modelo,
+            'id_marca'              => (int) $request->id_marca,
+            'id_modelo'             => $request->id_modelo ?: null,
             'id_categoria'          => $idCategoria,
             'condicion_actual'      => $request->condicion_actual,
             'situacion_actual'      => $situacionInicial,
@@ -446,11 +461,10 @@ class ActivoController extends Controller
         $antes = $activo->only(['id_ubicacion_actual', 'id_responsable_actual', 'condicion_actual']);
 
         $request->validate([
-            // Opcional solo para el activo que ya no tenía modelo (SIGA sin marca):
-            // abrirlo a todos va con la separación de catálogos (fase 2).
-            'id_modelo'           => $activo->id_modelo === null
-                ? 'nullable|integer|exists:modelo,id_modelo'
-                : 'required|integer|exists:modelo,id_modelo',
+            'id_categoria'        => 'required|integer|exists:categoria_activo,id_categoria',
+            // Obligatoria, salvo en el activo que ya no la tenía (SIGA sin marca).
+            'id_marca'            => ($activo->id_marca === null ? 'nullable' : 'required') . '|integer|exists:marca,id_marca',
+            'id_modelo'           => $this->reglaModeloDeLaMarca($request),
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
             'codigo_patrimonial'  => "required|string|max:100|unique:activo,codigo_patrimonial,{$id},id_activo",
             'codigo_interno'      => "required|string|max:50|unique:activo,codigo_interno,{$id},id_activo",
@@ -470,8 +484,7 @@ class ActivoController extends Controller
             'observaciones'       => 'nullable|string',
             'id_responsable_actual' => 'required|integer|exists:colaboradores,id_colaborador',
             'id_ubicacion_actual'   => ['required', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
-        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales(), [
-            'id_modelo.required'            => 'Debes seleccionar un modelo.',
+        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales(), self::MENSAJES_CATALOGO + [
             'condicion_actual.required'     => 'La condición es obligatoria.',
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
@@ -487,8 +500,8 @@ class ActivoController extends Controller
             'garantia_fin.after_or_equal'   => 'La fecha de fin de garantía debe ser igual o posterior al inicio.',
         ]);
 
-        $modelo = $request->id_modelo ? Modelo::findOrFail($request->id_modelo) : null;
-        $idCategoria = $this->categoriaAlEditar($activo, $modelo, $request);
+        // La categoría es la del activo: la elige el formulario, nunca el modelo.
+        $idCategoria = (int) $request->id_categoria;
 
         // Motivo obligatorio solo si cambia la condición física (alimenta el historial).
         $condicionCambia = $request->condicion_actual !== $activo->condicion_actual;
@@ -513,6 +526,7 @@ class ActivoController extends Controller
         }
 
         $activo->update([
+            'id_marca'              => $request->id_marca ?: null,
             'id_modelo'             => $request->id_modelo ?: null,
             'id_categoria'          => $idCategoria,
             'condicion_actual'      => $request->condicion_actual,
@@ -622,54 +636,23 @@ class ActivoController extends Controller
         ];
     }
 
-    /**
-     * La categoría del modelo manda; si el modelo no tiene (línea mixta, kit o
-     * "SIN MODELO"), se exige la categoría elegida en el formulario.
-     */
-    private function categoriaDelActivo(Modelo $modelo, Request $request): int
-    {
-        if ($modelo->id_categoria !== null) {
-            return $modelo->id_categoria;
-        }
-
-        $request->validate(
-            ['id_categoria' => 'required|integer|exists:categoria_activo,id_categoria'],
-            ['id_categoria.required' => 'El modelo elegido no tiene categoría: selecciona la categoría del activo.'],
-        );
-
-        return (int) $request->id_categoria;
-    }
+    /** Mensajes de categoría, marca y modelo (formulario en cascada). */
+    private const MENSAJES_CATALOGO = [
+        'id_categoria.required' => 'Selecciona la categoría del activo.',
+        'id_marca.required'     => 'Selecciona la marca del activo.',
+        'id_modelo.exists'      => 'El modelo elegido no es de la marca seleccionada.',
+    ];
 
     /**
-     * Al editar, el activo CONSERVA su categoría (diagnóstico 2026-11-30,
-     * §4.2: antes la del modelo la pisaba). Solo toma la del modelo si se
-     * eligió otro modelo con categoría o si el activo no tenía. Con un modelo
-     * sin categoría (o sin modelo) manda la elegida en el formulario.
+     * El modelo es opcional y, si se elige, debe ser de la marca elegida (la
+     * base de datos también lo exige: FK compuesta activo_modelo_de_su_marca_foreign).
      */
-    private function categoriaAlEditar(Activo $activo, ?Modelo $modelo, Request $request): int
+    private function reglaModeloDeLaMarca(Request $request): array
     {
-        $cambioDeModelo = $modelo?->id_modelo !== $activo->id_modelo;
-
-        if ($modelo?->id_categoria !== null && ($cambioDeModelo || $activo->id_categoria === null)) {
-            return $modelo->id_categoria;
-        }
-
-        if ($modelo?->id_categoria === null && $request->filled('id_categoria')) {
-            $request->validate(['id_categoria' => 'integer|exists:categoria_activo,id_categoria']);
-
-            return (int) $request->id_categoria;
-        }
-
-        if ($activo->id_categoria !== null) {
-            return $activo->id_categoria;
-        }
-
-        $request->validate(
-            ['id_categoria' => 'required|integer|exists:categoria_activo,id_categoria'],
-            ['id_categoria.required' => 'El activo no tiene categoría: selecciona la categoría del activo.'],
-        );
-
-        return (int) $request->id_categoria;
+        return [
+            'nullable', 'integer',
+            Rule::exists('modelo', 'id_modelo')->where('id_marca', (int) $request->input('id_marca')),
+        ];
     }
 
     /**

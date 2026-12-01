@@ -13,7 +13,8 @@ use Tests\TestCase;
 /**
  * El formulario de edición acepta los activos traídos de SIGA tal como
  * llegan (diagnóstico 2026-11-30, §4.2 y §5): sin código interno de origen,
- * con serie "S/S" o repetida y sin modelo.
+ * con serie "S/S" o repetida y sin modelo. Fase 2: categoría y marca son
+ * del activo y el modelo es opcional.
  */
 class EditarActivoSigaTest extends TestCase
 {
@@ -48,6 +49,7 @@ class EditarActivoSigaTest extends TestCase
         }
 
         return $cambios + $tec + [
+            'id_marca' => $activo->id_marca,
             'id_modelo' => $activo->id_modelo,
             'id_categoria' => $activo->id_categoria,
             'condicion_actual' => $activo->condicion_actual,
@@ -144,11 +146,50 @@ class EditarActivoSigaTest extends TestCase
         $this->assertSame('Sin modelo', $activo->observaciones);
     }
 
-    public function test_un_activo_con_modelo_no_puede_quedarse_sin_el(): void
+    public function test_el_modelo_es_opcional_y_se_puede_quitar(): void
     {
         $activo = $this->activoDeSiga();
 
-        $this->guardar($activo, ['id_modelo' => ''])->assertSessionHasErrors('id_modelo');
+        $this->guardar($activo, ['id_modelo' => ''])->assertSessionHasNoErrors();
+
+        $activo->refresh();
+        $this->assertNull($activo->id_modelo);
+        $this->assertSame($this->idMarca('HP'), $activo->id_marca);
+    }
+
+    public function test_un_activo_con_marca_no_puede_quedarse_sin_ella(): void
+    {
+        $activo = $this->activoDeSiga();
+
+        $this->guardar($activo, ['id_marca' => '', 'id_modelo' => ''])->assertSessionHasErrors('id_marca');
+    }
+
+    public function test_la_categoria_es_obligatoria(): void
+    {
+        $activo = $this->activoDeSiga();
+
+        $this->guardar($activo, ['id_categoria' => ''])->assertSessionHasErrors('id_categoria');
+    }
+
+    public function test_un_modelo_de_otra_marca_se_rechaza(): void
+    {
+        $idThinkcentre = DB::table('modelo')->insertGetId(['id_marca' => $this->idMarca('LENOVO'), 'nombre' => 'THINKCENTRE M70']);
+        $activo = $this->activoDeSiga();
+
+        $this->guardar($activo, ['id_modelo' => $idThinkcentre])->assertSessionHasErrors('id_modelo');
+        $this->assertSame($this->idMarca('HP'), $activo->refresh()->id_marca);
+    }
+
+    public function test_al_activo_sin_marca_se_le_puede_poner_marca_y_modelo(): void
+    {
+        $activo = $this->activoDeSiga(['marca_nombre' => 'S/M', 'modelo' => null]);
+        $idProdesk = (int) DB::table('modelo')->where('nombre', 'PRODESK 400')->value('id_modelo');
+
+        $this->guardar($activo, ['id_marca' => $this->idMarca('HP'), 'id_modelo' => $idProdesk])->assertSessionHasNoErrors();
+
+        $activo->refresh();
+        $this->assertSame($this->idMarca('HP'), $activo->id_marca);
+        $this->assertSame($idProdesk, $activo->id_modelo);
     }
 
     public function test_si_el_modelo_tiene_otra_categoria_la_del_activo_no_cambia_ni_se_borra_la_ficha(): void
@@ -179,17 +220,18 @@ class EditarActivoSigaTest extends TestCase
         $this->assertSame('Core i5', DB::table('activo_tecnico')->where('id_activo', $activo->id_activo)->value('procesador'));
     }
 
-    public function test_al_elegir_otro_modelo_con_categoria_el_activo_toma_esa_categoria(): void
+    public function test_elegir_un_modelo_que_sugiere_otra_categoria_no_cambia_la_del_activo(): void
     {
-        $idLaptop = $this->idCategoria('Laptop');
         $idModeloLaptop = DB::table('modelo')->insertGetId([
-            'id_marca' => $this->idMarca('HP'), 'nombre' => 'PROBOOK 440', 'id_categoria' => $idLaptop,
+            'id_marca' => $this->idMarca('HP'), 'nombre' => 'PROBOOK 440', 'id_categoria' => $this->idCategoria('Laptop'),
         ]);
         $activo = $this->activoDeSiga();
 
         $this->guardar($activo, ['id_modelo' => $idModeloLaptop])->assertSessionHasNoErrors();
 
-        $this->assertSame($idLaptop, $activo->refresh()->id_categoria);
+        $activo->refresh();
+        $this->assertSame($idModeloLaptop, $activo->id_modelo);
+        $this->assertSame($this->idCategoria('CPU'), $activo->id_categoria);
     }
 
     public function test_otros_activos_con_la_misma_serie_ignora_las_no_validas(): void
