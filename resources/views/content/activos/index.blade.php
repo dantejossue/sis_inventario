@@ -180,8 +180,11 @@
 
         <div class="col-lg-2 col-md-6">
           <label class="form-label">Situación</label>
+          {{-- Por defecto solo vigentes: los dados de baja se ven eligiendo
+               "Dado de baja" (solo ellos) o "Todas (con bajas)". --}}
           <select class="form-select" id="filtro-situacion">
-            <option value="">Todas</option>
+            <option value="">Vigentes (sin bajas)</option>
+            <option value="TODAS">Todas (con bajas)</option>
             @foreach (\App\Models\Activo::SITUACION_LABELS as $code => $label)
               <option value="{{ $code }}">{{ $label }}</option>
             @endforeach
@@ -212,15 +215,6 @@
               <option value="{{ $code }}">{{ $label }}</option>
             @endforeach
           </select>
-        </div>
-
-        <div class="col-lg-3 col-md-6 d-flex align-items-end">
-          <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" id="filtro-ver-bajas">
-            <label class="form-check-label" for="filtro-ver-bajas">
-              Ver dados de baja <span class="text-muted">({{ $kpis['baja'] }})</span>
-            </label>
-          </div>
         </div>
 
       </div>

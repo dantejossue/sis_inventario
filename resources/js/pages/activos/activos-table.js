@@ -319,12 +319,11 @@ $(function () {
     if (cat && row.categoria_nombre !== cat) return false;
     const sede = $('#filtro-sede').val();
     if (sede && row.sede_nombre !== sede) return false;
+    // Situación: "" = vigentes (sin bajas, por defecto), TODAS = incluye las bajas,
+    // cualquier otro valor = solo esa situación (DADO_DE_BAJA = solo las bajas).
     const sit = $('#filtro-situacion').val();
-    if (sit && row.situacion_actual !== sit) return false;
-    // Los dados de baja se ocultan salvo que se pidan (casilla o filtro de situación).
-    if (row.situacion_actual === 'DADO_DE_BAJA' && sit !== 'DADO_DE_BAJA' && !$('#filtro-ver-bajas').is(':checked')) {
-      return false;
-    }
+    if (sit === '' && row.situacion_actual === 'DADO_DE_BAJA') return false;
+    if (sit && sit !== 'TODAS' && row.situacion_actual !== sit) return false;
     const estadoSiga = $('#filtro-estado-siga').val();
     if (estadoSiga && row.estado_siga !== estadoSiga) return false;
     const con = $('#filtro-condicion').val();
@@ -333,11 +332,10 @@ $(function () {
   });
 
   $(
-    '#filtro-responsable, #filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion, #filtro-estado-siga, #filtro-ver-bajas'
+    '#filtro-responsable, #filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion, #filtro-estado-siga'
   ).on('change', () => window.tablaActivos.draw());
   $('#filtro-reset').on('click', function () {
     $('#filtro-categoria, #filtro-sede, #filtro-situacion, #filtro-condicion, #filtro-estado-siga').val('');
-    $('#filtro-ver-bajas').prop('checked', false);
     $('#filtro-responsable').val('').trigger('change');
     window.tablaActivos.search('').draw();
   });
@@ -345,7 +343,6 @@ $(function () {
   // Subtítulo "N dados de baja": muestra solo los dados de baja.
   $(document).on('click', '.kpi-ver-bajas', function (e) {
     e.stopPropagation();
-    $('#filtro-ver-bajas').prop('checked', true);
     $('#filtro-situacion').val('DADO_DE_BAJA');
     window.tablaActivos.draw();
     document.getElementById('miTablaActivos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

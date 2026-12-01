@@ -49,7 +49,9 @@ class ListadoActivosTest extends TestCase
             ->get(route('activos.index'))
             ->assertOk()
             ->assertViewHas('kpis', fn (array $k) => $k['total'] === 2 && $k['baja'] === 1)
-            ->assertSee('id="filtro-ver-bajas"', false)
+            ->assertSee('<option value="">Vigentes (sin bajas)</option>', false)
+            ->assertSee('<option value="TODAS">Todas (con bajas)</option>', false)
+            ->assertDontSee('id="filtro-ver-bajas"', false)
             ->assertSee('id="filtro-estado-siga"', false)
             ->assertSee('Dado de baja en SIGA: registrar la baja');
     }

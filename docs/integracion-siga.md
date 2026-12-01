@@ -90,7 +90,7 @@ En SIGA el ambiente se identifica por `TIPO_UBICAC + COD_UBICAC` (PK de `SIG_UBI
 
 - Un bien que **llega ya de baja** de SIGA se crea `DADO_DE_BAJA` (como historia, conserva su vínculo con SIGA).
 - Si SIGA **da de baja un activo vigente** en GAPTI, la situación no cambia: el activo queda en `BAJA_EN_SIGA` en cada corrida hasta que la OTI registre y ejecute la baja en **Bajas de Equipos**; al ejecutarla vuelve a `REGISTRADO`. La condición física se sigue conciliando.
-- El listado de activos oculta los dados de baja por defecto (casilla **Ver dados de baja**, o elegir esa situación en el filtro) y el KPI *Total activos* solo cuenta vigentes. El filtro **Estado SIGA** permite encontrar los `BAJA_EN_SIGA`.
+- El listado de activos muestra por defecto solo los vigentes: el filtro **Situación** arranca en *Vigentes (sin bajas)*; *Dado de baja* muestra solo las bajas y *Todas (con bajas)*, todo. El subtítulo "N dados de baja" de la tarjeta Observados aplica *Dado de baja*. El KPI *Total activos* solo cuenta vigentes. El filtro **Estado SIGA** permite encontrar los `BAJA_EN_SIGA`.
 
 ## 5. Bienes que desaparecen y validación del espejo
 
