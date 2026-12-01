@@ -16,7 +16,12 @@
               <input type="text" class="form-control text-uppercase @error('codigo_interno') is-invalid @enderror"
                 id="codigo_interno" name="codigo_interno" value="{{ old('codigo_interno', $activo?->codigo_interno) }}"
                 placeholder="Ej: TI-001">
-              <label>Código Interno <span class="text-danger">*</span></label>
+              @if ($activo)
+                <label>Código Interno <span class="text-danger">*</span></label>
+              @else
+                <label>Código Interno</label>
+                <div class="form-text">Si lo dejas vacío se genera al guardar (TI- y el número del activo).</div>
+              @endif
               @error('codigo_interno')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror

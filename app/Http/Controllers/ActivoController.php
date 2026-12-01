@@ -357,7 +357,8 @@ class ActivoController extends Controller
             'id_modelo'           => 'required|integer|exists:modelo,id_modelo',
             'condicion_actual'    => ['required', 'in:' . implode(',', Activo::CONDICIONES)],
             'codigo_patrimonial'  => 'required|string|max:100|unique:activo,codigo_patrimonial',
-            'codigo_interno'      => 'required|string|max:50|unique:activo,codigo_interno',
+            // Opcional al crear: si se deja vacío, Activo lo genera (TI- + id con 6 dígitos).
+            'codigo_interno'      => 'nullable|string|max:50|unique:activo,codigo_interno',
             'numero_serie'        => 'required|string|max:150|unique:activo,numero_serie',
             'descripcion'         => 'nullable|string|max:255',
             'imagen'              => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',

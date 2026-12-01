@@ -62,6 +62,39 @@ class Activo extends Model
         'NO_ENCONTRADO_EN_SIGA'   => 'No encontrado en SIGA',
     ];
 
+    /** Prefijo del código interno generado: TI-000123 (id_activo con 6 dígitos). */
+    public const PREFIJO_CODIGO_INTERNO = 'TI-';
+
+    /**
+     * Todo activo creado sin código interno (formulario, siga:sync o
+     * importación) recibe uno al crearse. Se guarda sin disparar eventos: no
+     * es un cambio de negocio y no debe consumir el contexto de condición.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (Activo $activo): void {
+            if (blank($activo->codigo_interno)) {
+                $activo->forceFill(['codigo_interno' => self::codigoInternoDisponible($activo->id_activo)])->saveQuietly();
+            }
+        });
+    }
+
+    /**
+     * "TI-" + id_activo con 6 dígitos. Si ese código ya lo tiene otro activo
+     * (alguien lo escribió a mano), se agrega un sufijo: TI-000123-2, -3…
+     */
+    public static function codigoInternoDisponible(int $idActivo): string
+    {
+        $base = self::PREFIJO_CODIGO_INTERNO . str_pad((string) $idActivo, 6, '0', STR_PAD_LEFT);
+        $codigo = $base;
+
+        for ($n = 2; static::withTrashed()->where('codigo_interno', $codigo)->where('id_activo', '!=', $idActivo)->exists(); $n++) {
+            $codigo = "{$base}-{$n}";
+        }
+
+        return $codigo;
+    }
+
     public function condicionLabel(): string
     {
         return self::CONDICION_LABELS[$this->condicion_actual] ?? (string) $this->condicion_actual;
