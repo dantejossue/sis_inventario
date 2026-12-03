@@ -244,6 +244,11 @@
       ],
       "submenu": [
         {
+          "url": "siga/espejo",
+          "name": "Espejo SIGA",
+          "slug": "siga.espejo"
+        },
+        {
           "url": "siga/pendientes",
           "name": "Pendientes de conciliación",
           "slug": "siga.pendientes.index"

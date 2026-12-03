@@ -21,6 +21,7 @@ use App\Http\Controllers\BajaActivoController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\OcsInventoryController;
+use App\Http\Controllers\SigaEspejoController;
 use App\Http\Controllers\SigaPendienteController;
 use App\Http\Controllers\SigaSyncController;
 
@@ -195,6 +196,9 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
   // ── Integración SIGA · SOLO ADMINISTRADOR ─────────────────────────
   // Conciliación de los valores de SIGA que siga:sync no pudo resolver.
   Route::middleware('role:ADMINISTRADOR')->prefix('siga')->name('siga.')->group(function () {
+    // Espejo SIGA: la copia de SIGA, solo lectura.
+    Route::get('/espejo', [SigaEspejoController::class, 'index'])->name('espejo.index');
+    Route::get('/espejo/{codigo}', [SigaEspejoController::class, 'ver'])->name('espejo.ver');
     Route::get('/pendientes', [SigaPendienteController::class, 'index'])->name('pendientes.index');
     Route::get('/pendientes/{id}/opciones', [SigaPendienteController::class, 'opciones'])->name('pendientes.opciones');
     Route::post('/pendientes/{id}/asociar', [SigaPendienteController::class, 'asociar'])->name('pendientes.asociar');
