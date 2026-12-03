@@ -32,7 +32,11 @@ class SigaEspejoValidadorTest extends TestCase
         $resultado = $this->validador->validar($this->copia(3), 3);
 
         $this->assertTrue($resultado->valido(), $resultado->resumen());
-        $this->assertCount(39, $this->validador->columnasEsperadas());
+        // Todo lo que SIGA registra del bien, con el nombre de cada código (2026-12-03).
+        $this->assertCount(100, $this->validador->columnasEsperadas());
+        foreach (['sede_nombre', 'centro_costo_nombre', 'empleado_final_nombre', 'empleado_nombre', 'familia_nombre', 'fecha_alta', 'fecha_mod'] as $columna) {
+            $this->assertContains($columna, $this->validador->columnasEsperadas());
+        }
     }
 
     public function test_una_copia_vacia_se_rechaza(): void

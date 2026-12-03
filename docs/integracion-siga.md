@@ -24,7 +24,8 @@ activo  +  siga_asset_snapshots (lo último que dijo SIGA)  +  siga_pendientes (
 
 | Pieza | Archivo | Qué hace |
 |---|---|---|
-| Lectura de SIGA | `app/Services/Siga/SigaExtractor.php` | Una consulta a `SIG_PATRIMONIO` con sus catálogos; filtra qué bienes son TI. No aplica reglas de GAPTI. |
+| Lectura de SIGA | `app/Services/Siga/SigaExtractor.php` | Una consulta a `SIG_PATRIMONIO` (+ catálogo de ítems, que pide el filtro TI); filtra qué bienes son TI. No aplica reglas de GAPTI. |
+| Nombres de los códigos | `app/Services/Siga/SigaNombres.php` | Lee aparte cada catálogo de SIGA y pone al lado de cada código su nombre (§1.1). |
 | Validación | `app/Services/Siga/SigaEspejoValidador.php` | Revisa la copia completa (§5). No sabe de dónde vienen las filas. |
 | Escritura del espejo | `app/Services/Siga/SigaEspejo.php` | Valida y, solo si todo pasa, reemplaza la tabla en una transacción. La usará también el endpoint del extractor externo. |
 | Conciliación | `app/Services/Siga/SigaSyncService.php` | Lee solo el espejo; crea o concilia cada activo; marca desaparecidos; cierra pendientes. |
@@ -32,6 +33,28 @@ activo  +  siga_asset_snapshots (lo último que dijo SIGA)  +  siga_pendientes (
 | Reglas | `app/Services/Siga/SigaReglas.php` | Familia SIGA → categoría; estado de conservación → condición; estado → situación. |
 | Candado y log | `app/Services/Siga/SigaSyncRunner.php` | Evita corridas simultáneas (`Cache::lock('siga:sync')`) y registra cada corrida en `siga_sync_logs`. |
 | Motivo del estado | `app/Support/EstadoSiga.php` | Explica el `estado_siga` de un activo (qué falta, qué campo choca, cuándo se vio por última vez) para la ficha, el formulario y el listado. |
+
+### 1.1 Qué guarda el espejo (2026-12-03)
+
+El espejo es una **copia fiel y legible** de lo que SIGA registra de cada bien TI: todos sus datos y, al lado de cada código, el nombre de su catálogo. Es una zona intermedia de solo lectura: la usan `siga:sync` y el módulo Integración SIGA, nunca los módulos de negocio. Ampliarlo no cambia los activos: `siga:sync` lee las mismas columnas de siempre.
+
+| Grupo | Columnas (código → nombre) | Catálogo SIGA |
+|---|---|---|
+| Identificación | código SIGA, SBN, código de barras, denominación (`descripcion`), serie, características, observaciones, observación física, medidas, país → `pais_nombre` | `PAIS` |
+| Catálogo del bien | tipo de bien; grupo, clase, familia → `grupo_nombre`, `clase_nombre`, `familia_nombre`; ítem → `nombre_item`; tipo/clase/subtipo de patrimonio → `tipo_patrimonio_nombre`, `subtipo_nombre`; tipo de activo | `GRUPO_BIEN_SERV`, `CLASE_BIEN_SERV`, `FAMILIA_BIEN_SERV`, `CATALOGO_BIEN_SERV`, `SIG_TIPO_PATRIMONIO`, `SIG_SUBTIPOS_PATRIMONIO` |
+| Marca y modelo | tipo de marca + marca → `marca_nombre`; modelo (texto libre) | `MARCA` |
+| Estado | estado (1 vigente, 2 baja), en uso, conservación → `estado_conserv_nombre`, conservación final → `estado_conserv_fin_nombre` (6 Chatarra, 7 RAEE), `estado_conserv_baja`, ubicado en inventario físico (`flag_ubica`, `invent_scaner`), fuera de la entidad (`flag_salida`) | `MP_ESTADO` |
+| Baja | movimiento, causal → `causal_baja_nombre`, fechas de baja contable y física, observación, expediente | `SIG_CAUSAL_BAJA` |
+| Adquisición | fecha y valor de compra, orden, PECOSA, proveedor → `proveedor_nombre`, garantía, contrato, forma de ingreso → `forma_ingreso`, documento de alta, **fecha de alta**, NEA, almacén → `almacen_nombre` | `SIG_CONTRATISTAS`, `SIG_TIPO_MOVIMIENTO`, `SIG_ALMACEN` |
+| Contable | cuenta (mayor + subcuenta) → `cuenta_nombre`, clasificador, valor inicial, depreciación acumulada, vida útil, tasa, fin de vida, año/mes de proceso | `PLAN_CTB_SUB_CTA` (por año) |
+| Asignación en SIGA (referencia) | usuario final → `empleado_final_nombre`; ambiente → `ubicac_fisica`; sede → `sede_nombre`; centro de costo → `centro_costo_nombre`; responsable del centro de costo (`empleado`) → `empleado_nombre` | `SIG_PERSONAL`, `SIG_UBICAC_FISICA`, `SIG_SEDES`, `SIG_CENTRO_COSTO` (por año) |
+| Trazabilidad | fecha de registro, de actualización y de última modificación en SIGA | — |
+
+- **Fuera del espejo:** columnas internas de SIGA (depreciación histórica `HDEPR_*`/`ADEPR_*` intermedias, digitación, ESNI, componentes, transferencias, inmuebles) y las que la UNDC no llena: compartido (nunca "S"), etiquetado (1 bien), reparación (nunca), custodia (= baja).
+- **Por confirmar con Control Patrimonial:** `flag_ubica`/`invent_scaner` = "ubicado en el último inventario físico" (167 vigentes en 0/N); `estado_conserv_fin` en bienes vigentes; el catálogo de `tipo_doc_refer`/`tipo_documento` (no se encontró).
+- **Por qué los nombres se ponen en PHP** (`SigaNombres`) y no con joins: con ~20 joins SQL Server pedía una reserva de memoria (~14 MB) que un Express con poca RAM libre no tiene; la lectura esperaba minutos (`RESOURCE_SEMAPHORE`). Los catálogos son tablas chicas que se leen enteras y se cruzan por su llave primaria (nunca duplica filas). Un código sin fila en su catálogo deja el nombre en `null`. Los nombres se guardan sin espacios ni saltos de línea al borde (165 bienes traían el proveedor con `\r` final).
+- **Verificación al ampliarlo (2026-12-03):** 3,779 filas; todos los nombres nuevos llenos; marca, ambiente, centro de costo, ítem, usuario final y conservación de baja idénticos a la extracción anterior; `siga:sync` con 0 cambios y la misma huella de `activo` antes y después. La lectura tardó 445 s porque el equipo tenía ~1 GB de RAM libre (SQL Server esperando disco); con memoria disponible la consulta de bienes corre en segundos.
+- `estado_conserv_baja` sale ahora de `SIG_PATRIMONIO.ESTADO_CONSERV_FIN` (antes de `SIG_DET_MOVIM_PATRIMONIO`, cuya llave empieza por el año): mismo valor en las 489 bajas al 2026-12-03.
 
 **Cuándo corre** (estado actual del código; lo decidido para desarrollo y producción está en §9)
 
@@ -103,7 +126,7 @@ En SIGA el ambiente se identifica por `TIPO_UBICAC + COD_UBICAC` (PK de `SIG_UBI
 **Validación** (`SigaEspejoValidador`): una copia se acepta solo si pasa **todas** las comprobaciones; si falla una, se rechaza entera y el espejo queda como estaba (descartar filas sueltas las haría aparecer como desaparecidas).
 
 1. No viene vacía.
-2. Cada fila trae exactamente las 39 columnas del espejo (todas menos `codigo_siga`, que calcula MySQL, y `extraido_en`).
+2. Cada fila trae exactamente las 100 columnas del espejo (todas menos `codigo_siga`, que calcula MySQL, y `extraido_en`).
 3. Columnas obligatorias no vacías: `sec_ejec`, `tipo_modalidad`, `secuencia`, `codigo_activo`, `estado`.
 4. Código SBN de 12 dígitos.
 5. `codigo_siga` sin repetir.
