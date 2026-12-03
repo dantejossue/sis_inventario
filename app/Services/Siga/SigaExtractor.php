@@ -38,8 +38,6 @@ class SigaExtractor
             p.CARACTERISTICAS AS caracteristicas,
             p.OBSERVACIONES AS observaciones,
             p.OBSERV_FISICO AS observ_fisico,
-            p.MEDIDAS AS medidas,
-            p.PAIS AS pais,
 
             -- Catálogo del bien
             p.TIPO_BIEN AS tipo_bien,
@@ -68,13 +66,11 @@ class SigaExtractor
             CASE WHEN p.NRO_MOV_BAJA IS NOT NULL THEN p.ESTADO_CONSERV_FIN END AS estado_conserv_baja,
             p.ESTADO_CONSERV_FIN AS estado_conserv_fin,
             p.FLAG_UBICA AS flag_ubica,
-            p.INVENT_SCANER AS invent_scaner,
             p.FLAG_SALIDA AS flag_salida,
 
             -- Baja
             p.TIPO_CAUSAL AS tipo_causal,
             p.CLASE_CAUSAL AS clase_causal,
-            p.FEC_BAJA_CTBLE AS fec_baja_ctble,
             p.FEC_BAJA_FISICA AS fec_baja_fisica,
             p.OBSERV_BAJA AS observ_baja,
             p.NRO_EXPEDIENTE_BAJA AS nro_expediente_baja,
@@ -87,31 +83,15 @@ class SigaExtractor
             p.PROVEEDOR AS proveedor,
             p.FECHA_GARANTIA AS fecha_garantia,
             p.FECHA_GARANTIA_FIN AS fecha_garantia_fin,
-            p.FLAG_CONTRATO AS flag_contrato,
-            p.NRO_CONTRATO AS nro_contrato,
             p.TIPO_MOV_INGR AS tipo_mov_ingr,
             p.TIPO_TRAN_INGR AS tipo_tran_ingr,
-            p.NRO_MOV_INGR AS nro_mov_ingr,
-            p.TIPO_DOC_REFER AS tipo_doc_refer,
-            p.TIPO_DOCUMENTO AS tipo_documento,
-            p.NRO_DOCUMENTO AS nro_documento,
             p.FECHA_ALTA AS fecha_alta,
             p.VALOR_NEA AS valor_nea,
             p.FECHA_NEA AS fecha_nea,
-            p.ALMACEN AS almacen,
-            p.SEC_ALMACEN AS sec_almacen,
 
-            -- Contable
-            p.MAYOR AS mayor,
-            p.SUB_CTA AS sub_cta,
-            p.CLASIFICADOR AS clasificador,
+            -- Contable (solo lo que usa GAPTI)
             p.VALOR_INICIAL AS valor_inicial,
-            p.ADEPR_ACUMUL AS adepr_acumul,
             p.VIDA_UTIL AS vida_util,
-            p.TASA_DEPREC AS tasa_deprec,
-            p.FEC_FIN_VIDA AS fec_fin_vida,
-            p.ANO_PROCESO AS ano_proceso,
-            p.MES_PROCESO AS mes_proceso,
 
             -- Asignación en SIGA (GAPTI la toma solo como referencia)
             p.EMPLEADO_FINAL AS empleado_final,
@@ -124,8 +104,6 @@ class SigaExtractor
             p.EMPLEADO AS empleado,
 
             -- Trazabilidad en SIGA
-            p.FECHA_REG AS fecha_reg,
-            p.FECHA_ACT AS fecha_act,
             p.FECHA_MOD AS fecha_mod
 
         FROM dbo.SIG_PATRIMONIO p

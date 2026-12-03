@@ -43,10 +43,6 @@ class SigaNombres
             'SELECT tipo_patrim, clase_patrim, subtipo, nombre_subtipo AS nombre FROM dbo.SIG_SUBTIPOS_PATRIMONIO',
             ['tipo_patrim', 'clase_patrim', 'subtipo'],
         ],
-        'pais_nombre' => [
-            'SELECT pais, nombre FROM dbo.PAIS',
-            ['pais'],
-        ],
         'marca_nombre' => [
             'SELECT TIPO_MARCA, MARCA, NOMBRE AS nombre FROM dbo.MARCA',
             ['tipo_marca', 'marca'],
@@ -70,14 +66,6 @@ class SigaNombres
         'forma_ingreso' => [
             'SELECT TIPO_MOVIMTO, TIPO_TRANSAC, NOMBRE_MOVIMTO AS nombre FROM dbo.SIG_TIPO_MOVIMIENTO',
             ['tipo_mov_ingr', 'tipo_tran_ingr'],
-        ],
-        'almacen_nombre' => [
-            'SELECT sec_ejec, ALMACEN, SEC_ALMACEN, NOMBRE_ALM AS nombre FROM dbo.SIG_ALMACEN',
-            ['sec_ejec', 'almacen', 'sec_almacen'],
-        ],
-        'cuenta_nombre' => [
-            'SELECT ANO_EJE, MAYOR, SUB_CTA, NOMBRE AS nombre FROM dbo.PLAN_CTB_SUB_CTA',
-            ['ano_eje', 'mayor', 'sub_cta'],
         ],
         'ubicac_fisica' => [
             'SELECT TIPO_UBICAC, COD_UBICAC, UBICAC_FISICA AS nombre FROM dbo.SIG_UBICAC_FISICA',

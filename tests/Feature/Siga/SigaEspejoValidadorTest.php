@@ -32,11 +32,27 @@ class SigaEspejoValidadorTest extends TestCase
         $resultado = $this->validador->validar($this->copia(3), 3);
 
         $this->assertTrue($resultado->valido(), $resultado->resumen());
-        // Todo lo que SIGA registra del bien, con el nombre de cada código (2026-12-03).
-        $this->assertCount(100, $this->validador->columnasEsperadas());
+        // Lo que sirve de SIGA para un equipo TI, con el nombre de cada código (2026-12-03).
+        $this->assertCount(75, $this->validador->columnasEsperadas());
         foreach (['sede_nombre', 'centro_costo_nombre', 'empleado_final_nombre', 'empleado_nombre', 'familia_nombre', 'fecha_alta', 'fecha_mod'] as $columna) {
             $this->assertContains($columna, $this->validador->columnasEsperadas());
         }
+    }
+
+    /**
+     * Lo que produce siga:extraer (alias de la consulta + nombres que pone
+     * SigaNombres) es exactamente lo que espera el espejo: si se cambia uno
+     * sin el otro, la copia real se rechazaría por columnas faltantes o sobrantes.
+     */
+    public function test_el_extractor_produce_exactamente_las_columnas_del_espejo(): void
+    {
+        $consulta = (new \ReflectionClassConstant(\App\Services\Siga\SigaExtractor::class, 'QUERY'))->getValue();
+        preg_match_all('/\bAS (\w+)/', $consulta, $alias);
+        $producidas = array_merge($alias[1], array_keys(\App\Services\Siga\SigaNombres::CATALOGOS));
+
+        $this->assertSame([], array_diff($this->validador->columnasEsperadas(), $producidas), 'Columnas del espejo que el extractor no llena');
+        $this->assertSame([], array_diff($producidas, $this->validador->columnasEsperadas()), 'Columnas del extractor que el espejo no tiene');
+        $this->assertSame(count($producidas), count(array_unique($producidas)), 'Columnas repetidas en el extractor');
     }
 
     public function test_una_copia_vacia_se_rechaza(): void
