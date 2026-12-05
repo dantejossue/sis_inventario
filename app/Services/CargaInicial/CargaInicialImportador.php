@@ -44,7 +44,7 @@ class CargaInicialImportador
     /**
      * @return array{errores: list<array>, avisos: list<array>, conteo: array, aplicado: bool}
      */
-    public function importar(string $archivo, bool $soloProbar = false): array
+    public function importar(string $archivo, bool $soloProbar = false, bool $ignorarOrigen = false): array
     {
         if (! is_file($archivo)) {
             throw new RuntimeException("No existe el archivo {$archivo}.");
@@ -56,6 +56,17 @@ class CargaInicialImportador
             $hoja = $libro->getSheetByName($nombre);
             $hojas[$nombre] = $hoja ? $this->leerHoja($nombre, $hoja->toArray(null, true, false, false)) : null;
             $this->conteo[$nombre] = ['creados' => 0, 'actualizados' => 0, 'sin_cambios' => 0];
+        }
+
+        // Los ID solo valen en la base donde se generó el Excel: en otra
+        // actualizarían registros equivocados.
+        $origen = $libro->getProperties()->getCustomPropertyValue(H::PROPIEDAD_ORIGEN);
+        $traeIds = collect($hojas)->flatten(1)->contains(fn ($f) => is_array($f) && trim((string) ($f['ID'] ?? '')) !== '');
+        if (! $ignorarOrigen && $origen !== null && $origen !== H::origen() && $traeIds) {
+            $this->error('Excel', 0, "Este Excel se generó en otra base de datos ({$origen}) y aquí es " . H::origen()
+                . '. Sus ID no valen aquí: genera la plantilla en este servidor (php artisan carga-inicial:plantilla) y pasa a ella tus cambios.');
+
+            return ['errores' => $this->errores, 'avisos' => [], 'conteo' => $this->conteo, 'aplicado' => false];
         }
 
         DB::beginTransaction();

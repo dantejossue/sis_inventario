@@ -239,6 +239,49 @@ class CargaInicialTest extends TestCase
         $this->assertStringContainsString('Se agregó la dependencia', $this->mensajes($resultado, 'avisos'));
     }
 
+    public function test_corregir_un_nombre_en_su_hoja_lo_actualiza_en_las_demas(): void
+    {
+        $this->crearCatalogosSiga();
+        $idDep = DB::table('dependencias')->insertGetId(['nombre_dependencia' => 'OFICNA DE TI']);
+        $idSd = DB::table('sede_dependencia')->insertGetId(['id_sede' => $this->idSedePrincipal, 'id_dependencia' => $idDep]);
+        DB::table('colaboradores')->where('id_colaborador', $this->idColaborador)->update(['id_sede_dependencia' => $idSd]);
+        (new CargaInicialPlantilla())->generar($this->archivo);
+
+        // Se corrigen los nombres solo en las hojas Sedes y Dependencias.
+        $libro = IOFactory::load($this->archivo);
+        $libro->getSheetByName(H::DEPENDENCIAS)->setCellValue('B2', 'OFICINA DE TI');
+        $libro->getSheetByName(H::SEDES)->setCellValue('B2', 'SEDE CENTRAL');
+        (new Xlsx($libro))->save($this->archivo);
+
+        $libro = IOFactory::load($this->archivo);
+        $this->assertSame('OFICINA DE TI', $libro->getSheetByName(H::SEDE_DEPENDENCIA)->getCell('C2')->getCalculatedValue());
+        $this->assertSame('SEDE CENTRAL', $libro->getSheetByName(H::SEDE_DEPENDENCIA)->getCell('B2')->getCalculatedValue());
+        $this->assertSame('SEDE CENTRAL', $libro->getSheetByName(H::UBICACIONES)->getCell('B2')->getCalculatedValue());
+        $this->assertSame('OFICINA DE TI', $libro->getSheetByName(H::COLABORADORES)->getCell('G2')->getCalculatedValue());
+
+        $resultado = (new CargaInicialImportador())->importar($this->archivo);
+
+        $this->assertSame([], $resultado['errores'], $this->mensajes($resultado));
+        $this->assertSame('OFICINA DE TI', DB::table('dependencias')->where('id_dependencia', $idDep)->value('nombre_dependencia'));
+        $this->assertSame(1, $resultado['conteo'][H::DEPENDENCIAS]['actualizados']);
+        $this->assertSame(0, $resultado['conteo'][H::SEDE_DEPENDENCIA]['actualizados'] + $resultado['conteo'][H::SEDE_DEPENDENCIA]['creados']);
+        $this->assertSame($idSd, DB::table('colaboradores')->where('id_colaborador', $this->idColaborador)->value('id_sede_dependencia'));
+    }
+
+    public function test_un_excel_de_otra_base_no_se_carga(): void
+    {
+        $this->crearSede('HUALCARA', '7-547');
+        (new CargaInicialPlantilla())->generar($this->archivo);
+        config(['app.url' => 'https://otro-servidor.example']);
+
+        $resultado = (new CargaInicialImportador())->importar($this->archivo);
+        $this->assertStringContainsString('se generó en otra base de datos', $this->mensajes($resultado));
+        $this->assertFalse($resultado['aplicado']);
+
+        $forzado = (new CargaInicialImportador())->importar($this->archivo, ignorarOrigen: true);
+        $this->assertSame([], $forzado['errores'], 'Con --ignorar-origen se acepta (copia exacta de la base).');
+    }
+
     public function test_la_plantilla_trae_listas_y_el_dni_como_texto(): void
     {
         $this->crearCatalogosSiga();

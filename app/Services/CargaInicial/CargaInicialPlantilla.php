@@ -38,6 +38,7 @@ class CargaInicialPlantilla
             $conteo[$nombre] = count($filas);
         }
 
+        $libro->getProperties()->setCustomProperty(H::PROPIEDAD_ORIGEN, H::origen());
         $libro->setActiveSheetIndex(0);
         if (! is_dir(dirname($ruta))) {
             mkdir(dirname($ruta), 0775, true);
@@ -65,10 +66,11 @@ class CargaInicialPlantilla
                 ->join('sedes as s', 's.id_sede', '=', 'sd.id_sede')
                 ->join('dependencias as d', 'd.id_dependencia', '=', 'sd.id_dependencia')
                 ->orderBy('s.nombre_sede')->orderBy('d.nombre_dependencia')
-                ->get(['sd.id_sede_dependencia', 's.nombre_sede', 'd.nombre_dependencia', 'sd.estado'])
+                ->get(['sd.id_sede_dependencia', 'sd.id_sede', 'sd.id_dependencia', 's.nombre_sede', 'd.nombre_dependencia', 'sd.estado'])
                 ->map(fn ($r) => [
                     'ID' => $r->id_sede_dependencia, 'SEDE' => $r->nombre_sede,
                     'DEPENDENCIA' => $r->nombre_dependencia, 'ESTADO' => $r->estado,
+                    'ID SEDE' => $r->id_sede, 'ID DEPENDENCIA' => $r->id_dependencia,
                 ])->all(),
 
             H::UBICACIONES => $this->filasUbicaciones(),
@@ -78,7 +80,7 @@ class CargaInicialPlantilla
                 ->leftJoin('sedes as s', 's.id_sede', '=', 'sd.id_sede')
                 ->leftJoin('dependencias as d', 'd.id_dependencia', '=', 'sd.id_dependencia')
                 ->orderBy('c.per_apepat')->orderBy('c.per_apemat')->orderBy('c.per_nombre')
-                ->get(['c.*', 's.nombre_sede', 'd.nombre_dependencia'])
+                ->get(['c.*', 'sd.id_sede', 'sd.id_dependencia', 's.nombre_sede', 'd.nombre_dependencia'])
                 ->map(fn ($c) => [
                     'ID' => $c->id_colaborador, 'DNI' => $c->nro_documento,
                     'APELLIDO PATERNO' => $c->per_apepat, 'APELLIDO MATERNO' => $c->per_apemat,
@@ -88,6 +90,7 @@ class CargaInicialPlantilla
                     'FECHA INGRESO' => $c->fecha_ingreso ? date('d/m/Y', strtotime($c->fecha_ingreso)) : null,
                     'FECHA SALIDA' => $c->fecha_salida ? date('d/m/Y', strtotime($c->fecha_salida)) : null,
                     'ESTADO' => $c->estado,
+                    'ID SEDE' => $c->id_sede, 'ID DEPENDENCIA' => $c->id_dependencia,
                 ])->all(),
         };
     }
@@ -119,6 +122,7 @@ class CargaInicialPlantilla
             'UBICACIÓN SUPERIOR' => implode(H::SEPARADOR_RUTA, $ruta($u->id_ubicacion_padre)) ?: null,
             'NOMBRE' => $u->nombre, 'TIPO' => $u->tipo, 'CÓDIGO' => $u->codigo, 'CÓDIGO SIGA' => $u->codigo_siga,
             'DESCRIPCIÓN' => $u->descripcion, 'ESTADO' => $u->estado, 'BIENES' => (int) ($bienes[$u->id_ubicacion] ?? 0),
+            'ID SEDE' => $u->id_sede,
         ])->sortBy('_orden')->map(function ($f) {
             unset($f['_orden']);
 
@@ -146,12 +150,29 @@ class CargaInicialPlantilla
             }
         }
 
+        $indice = array_flip(array_map([H::class, 'nombreColumna'], $columnas));
         foreach ($filas as $n => $fila) {
             foreach ($columnas as $i => $columna) {
-                $valor = $fila[H::nombreColumna($columna)] ?? null;
-                if ($valor !== null) {
+                $nombreColumna = H::nombreColumna($columna);
+                $valor = $fila[$nombreColumna] ?? null;
+                $enlace = H::ENLACES[$nombreColumna] ?? null;
+
+                if ($enlace !== null && isset($indice[$enlace[0]]) && ($fila[$enlace[0]] ?? null) !== null) {
+                    // El nombre se lee de la hoja de origen por el ID: si allí se corrige, aquí también.
+                    $celdaId = Coordinate::stringFromColumnIndex($indice[$enlace[0]] + 1) . ($n + 2);
+                    $origen = "'{$enlace[1]}'!";
+                    $hoja->setCellValue([$i + 1, $n + 2],
+                        "=IFERROR(INDEX({$origen}\$B\$2:\$B\$3000,MATCH({$celdaId},{$origen}\$A\$2:\$A\$3000,0)),\"\")");
+                } elseif ($valor !== null) {
                     $hoja->setCellValueExplicit([$i + 1, $n + 2], $valor, is_int($valor) ? 'n' : 's');
                 }
+            }
+        }
+
+        // Las columnas con el ID de los enlaces solo alimentan las fórmulas: van ocultas.
+        foreach ($columnas as $i => $columna) {
+            if (in_array($columna, ['ID SEDE', 'ID DEPENDENCIA'], true)) {
+                $hoja->getColumnDimensionByColumn($i + 1)->setVisible(false);
             }
         }
 
@@ -219,6 +240,9 @@ class CargaInicialPlantilla
             ['3. Sin ID, se busca por nombre (o por DNI en colaboradores): si ya existe se actualiza, si no se crea.', false],
             ['4. Nada se borra. Para dar de baja algo pon ESTADO = INACTIVO. Las filas que quites del Excel no se tocan.', false],
             ['5. Las columnas marcadas con * son obligatorias. OBSERVACIÓN y BIENES son solo informativas.', false],
+            ['6. Los nombres de SEDE y DEPENDENCIA de las otras hojas se leen solos de las hojas Sedes y Dependencias: corrige el nombre allí y se actualiza en todas.', false],
+            ['   En filas nuevas, o para cambiar a otra sede o dependencia, elígela de la lista.', false],
+            ['7. Este Excel solo sirve para la base de datos donde se generó (' . H::origen() . '): los ID son de esa base. En otro servidor, genera allí la plantilla.', false],
             ['', false],
             ['Ubicaciones', true],
             ['- Se arman en árbol dentro de cada sede: Pabellón › Piso › Ambiente.', false],

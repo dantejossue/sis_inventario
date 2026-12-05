@@ -9,14 +9,15 @@ class CargaInicialImportarCommand extends Command
 {
     protected $signature = 'carga-inicial:importar
                             {archivo : Excel generado con carga-inicial:plantilla y corregido}
-                            {--dry-run : Valida y muestra el reporte sin guardar nada}';
+                            {--dry-run : Valida y muestra el reporte sin guardar nada}
+                            {--ignorar-origen : Acepta un Excel generado en otra base (solo si esta es una copia exacta de aquella)}';
 
     protected $description = 'Carga el Excel de carga inicial: crea o actualiza sedes, dependencias, ubicaciones y colaboradores (nunca borra)';
 
     public function handle(CargaInicialImportador $importador): int
     {
         $prueba = (bool) $this->option('dry-run');
-        $resultado = $importador->importar($this->argument('archivo'), $prueba);
+        $resultado = $importador->importar($this->argument('archivo'), $prueba, (bool) $this->option('ignorar-origen'));
 
         $this->table(
             ['Hoja', 'Nuevos', 'Actualizados', 'Sin cambios'],

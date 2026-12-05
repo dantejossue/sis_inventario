@@ -28,14 +28,33 @@ final class HojasCargaInicial
     public const COLUMNAS = [
         self::SEDES => ['ID', 'NOMBRE*', 'DIRECCIÓN', 'CÓDIGO SIGA', 'ESTADO*', 'OBSERVACIÓN'],
         self::DEPENDENCIAS => ['ID', 'NOMBRE*', 'DESCRIPCIÓN', 'ESTADO*', 'OBSERVACIÓN'],
-        self::SEDE_DEPENDENCIA => ['ID', 'SEDE*', 'DEPENDENCIA*', 'ESTADO*', 'OBSERVACIÓN'],
-        self::UBICACIONES => ['ID', 'SEDE*', 'UBICACIÓN SUPERIOR', 'NOMBRE*', 'TIPO*', 'CÓDIGO', 'CÓDIGO SIGA', 'DESCRIPCIÓN', 'ESTADO*', 'BIENES', 'OBSERVACIÓN'],
+        self::SEDE_DEPENDENCIA => ['ID', 'SEDE*', 'DEPENDENCIA*', 'ESTADO*', 'OBSERVACIÓN', 'ID SEDE', 'ID DEPENDENCIA'],
+        self::UBICACIONES => ['ID', 'SEDE*', 'UBICACIÓN SUPERIOR', 'NOMBRE*', 'TIPO*', 'CÓDIGO', 'CÓDIGO SIGA', 'DESCRIPCIÓN', 'ESTADO*', 'BIENES', 'OBSERVACIÓN', 'ID SEDE'],
         self::COLABORADORES => ['ID', 'DNI*', 'APELLIDO PATERNO*', 'APELLIDO MATERNO', 'NOMBRES*', 'SEDE', 'DEPENDENCIA', 'CARGO',
-            'CONDICIÓN LABORAL*', 'CELULAR', 'CORREO', 'FECHA INGRESO', 'FECHA SALIDA', 'ESTADO*', 'OBSERVACIÓN'],
+            'CONDICIÓN LABORAL*', 'CELULAR', 'CORREO', 'FECHA INGRESO', 'FECHA SALIDA', 'ESTADO*', 'OBSERVACIÓN', 'ID SEDE', 'ID DEPENDENCIA'],
     ];
 
     /** Columnas informativas: se exportan pero el importador las ignora. */
-    public const SOLO_LECTURA = ['OBSERVACIÓN', 'BIENES'];
+    public const SOLO_LECTURA = ['OBSERVACIÓN', 'BIENES', 'ID SEDE', 'ID DEPENDENCIA'];
+
+    /**
+     * Columnas de nombre que en la plantilla son fórmulas: leen el nombre de la
+     * hoja de origen por el ID (columna oculta). Si se corrige el nombre en
+     * Sedes o Dependencias, se actualiza solo en las demás hojas.
+     * columna => [columna oculta con el ID, hoja de origen]
+     */
+    public const ENLACES = [
+        'SEDE' => ['ID SEDE', self::SEDES],
+        'DEPENDENCIA' => ['ID DEPENDENCIA', self::DEPENDENCIAS],
+    ];
+
+    /** Propiedad del Excel con la base de datos en que se generó (los ID solo valen ahí). */
+    public const PROPIEDAD_ORIGEN = 'gapti_origen';
+
+    public static function origen(): string
+    {
+        return rtrim((string) config('app.url'), '/') . ' · ' . \Illuminate\Support\Facades\DB::connection()->getDatabaseName();
+    }
 
     public const ESTADOS = ['ACTIVO', 'INACTIVO'];
 
