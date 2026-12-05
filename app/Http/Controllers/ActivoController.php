@@ -495,8 +495,10 @@ class ActivoController extends Controller
             'garantia_inicio'     => 'nullable|date',
             'garantia_fin'        => 'nullable|date|after_or_equal:garantia_inicio',
             'observaciones'       => 'nullable|string',
-            'id_responsable_actual' => 'required|integer|exists:colaboradores,id_colaborador',
-            'id_ubicacion_actual'   => ['required', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
+            // Un bien que llegó de SIGA "Por ubicar" (o sin responsable resuelto) se
+            // puede editar sin inventarle uno; si ya lo tiene, no se puede quitar.
+            'id_responsable_actual' => [$activo->id_responsable_actual ? 'required' : 'nullable', 'integer', 'exists:colaboradores,id_colaborador'],
+            'id_ubicacion_actual'   => [$activo->id_ubicacion_actual ? 'required' : 'nullable', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
         ] + $this->reglasTecnicas() + $this->reglasPatrimoniales($activo), self::MENSAJES_CATALOGO + [
             'condicion_actual.required'     => 'La condición es obligatoria.',
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',

@@ -36,7 +36,7 @@ class BienesDesaparecidosTest extends TestCase
         $this->assertSame('NO_ENCONTRADO_EN_SIGA', $activo->estado_siga);
         $this->assertSame('EN_USO', $activo->situacion_actual, 'Nunca se da de baja por desaparecer.');
         $this->assertFalse($activo->trashed());
-        $this->assertSame($this->idUbicacionA, $activo->id_ubicacion_actual);
+        $this->assertNull($activo->id_ubicacion_actual, 'Sigue "Por ubicar": SIGA no asigna ubicación.');
         $this->assertSame(1, $resultado['activos_no_encontrados']);
         $this->assertSame('REGISTRADO', $this->activoSiga($queda)->estado_siga);
 

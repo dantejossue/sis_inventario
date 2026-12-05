@@ -126,10 +126,12 @@ $(function () {
       {
         data: 'sede_nombre',
         render: (d, t, row) =>
-          `<span class="fw-semibold d-block">${d ?? '—'}</span>` +
-          (row.ubicacion_ruta
-            ? `<small class="text-muted fw-light" style="font-size:0.7rem;">${row.ubicacion_ruta}</small>`
-            : '')
+          !row.id_ubicacion
+            ? '<span class="badge bg-label-warning">Por ubicar</span>'
+            : `<span class="fw-semibold d-block">${d ?? '—'}</span>` +
+              (row.ubicacion_ruta
+                ? `<small class="text-muted fw-light" style="font-size:0.7rem;">${row.ubicacion_ruta}</small>`
+                : '')
       },
       // {
       //   data: 'ubicacion_nombre',
@@ -334,7 +336,7 @@ $(function () {
     const cat = $('#filtro-categoria').val();
     if (cat && row.categoria_nombre !== cat) return false;
     const sede = $('#filtro-sede').val();
-    if (sede && row.sede_nombre !== sede) return false;
+    if (sede === '__POR_UBICAR__' ? row.id_ubicacion : sede && row.sede_nombre !== sede) return false;
     // Situación: "" = vigentes (sin bajas, por defecto), TODAS = incluye las bajas,
     // cualquier otro valor = solo esa situación (DADO_DE_BAJA = solo las bajas).
     const sit = $('#filtro-situacion').val();

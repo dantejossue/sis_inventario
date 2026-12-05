@@ -62,21 +62,21 @@ class MotivoEstadoSigaTest extends TestCase
 
     public function test_un_conflicto_muestra_que_campo_difiere_y_sus_valores(): void
     {
-        $idUbicacionC = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA C', ['codigo_siga' => '100-3']);
         $fila = $this->filaEspejo();
         $this->cargarEspejo($fila);
         $this->sincronizar();
         $activo = $this->activoSiga($fila);
-        $activo->update(['id_ubicacion_actual' => $idUbicacionC]);
-        $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
+        // GAPTI registra el equipo como malo y SIGA lo pasa a regular.
+        DB::table('activo')->where('id_activo', $activo->id_activo)->update(['condicion_actual' => 'MALO']);
+        $this->cargarEspejo(['estado_conserv' => '2'] + $fila);
         $this->sincronizar();
         $activo->refresh();
 
         $this->assertSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
         $this->get(route('activos.ver', $activo->id_activo))
             ->assertOk()
-            ->assertSee('cambiaron de forma distinta: ubicación')
-            ->assertSee('Ubicación: GAPTI OFICINA C · SIGA OFICINA B');
+            ->assertSee('cambiaron de forma distinta: condición')
+            ->assertSee('Condición: GAPTI Malo · SIGA Regular');
     }
 
     public function test_baja_en_siga_enlaza_a_bajas_de_equipos(): void

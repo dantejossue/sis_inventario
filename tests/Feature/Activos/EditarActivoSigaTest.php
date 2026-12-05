@@ -80,6 +80,30 @@ class EditarActivoSigaTest extends TestCase
         $this->assertSame('Editado', $activo->refresh()->observaciones);
     }
 
+    public function test_un_bien_por_ubicar_se_guarda_sin_ubicacion(): void
+    {
+        $activo = $this->activoDeSiga();
+        $this->assertNull($activo->id_ubicacion_actual);
+
+        $this->guardar($activo, ['observaciones' => 'Serie revisada', 'id_ubicacion_actual' => ''])
+            ->assertSessionHasNoErrors();
+
+        $activo->refresh();
+        $this->assertSame('Serie revisada', $activo->observaciones);
+        $this->assertNull($activo->id_ubicacion_actual);
+    }
+
+    public function test_a_un_bien_ya_ubicado_no_se_le_puede_quitar_la_ubicacion(): void
+    {
+        $activo = $this->activoDeSiga();
+        $activo->update(['id_ubicacion_actual' => $this->idUbicacionA]);
+
+        $this->guardar($activo->refresh(), ['id_ubicacion_actual' => ''])
+            ->assertSessionHasErrors('id_ubicacion_actual');
+
+        $this->assertSame($this->idUbicacionA, $activo->refresh()->id_ubicacion_actual);
+    }
+
     public function test_caso_2_serie_s_s_se_guarda_sin_aviso(): void
     {
         $this->activoDeSiga(['nro_serie' => 'S/S']);

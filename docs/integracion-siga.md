@@ -67,7 +67,7 @@ El espejo es una **copia legible** de lo que SIGA registra de cada bien TI y le 
 
 ## 2. Reglas de conciliación
 
-Para ubicación, responsable, condición y situación se comparan tres valores: lo que tiene GAPTI, lo que SIGA dijo la última vez (snapshot) y lo que dice ahora.
+Para condición y situación se comparan tres valores: lo que tiene GAPTI, lo que SIGA dijo la última vez (snapshot) y lo que dice ahora. **Ubicación y responsable ya no se concilian** (§11): los lleva GAPTI.
 
 | Situación | Resultado |
 |---|---|
@@ -162,6 +162,7 @@ Las pruebas corren sobre la BD **`gapti_test`** (`phpunit.xml`); `tests/TestCase
 | `tests/Feature/BaseDatosPruebasTest.php` | Aislamiento de la BD de pruebas. |
 | `tests/Feature/ProgramacionSigaTest.php` | Programación de `siga:sync --extraer`. |
 | `tests/Feature/Siga/SnapshotSigaTest.php` | Línea base del snapshot y conflictos. |
+| `tests/Feature/Siga/UbicacionResponsableGaptiTest.php` | Bien nuevo con responsable y "Por ubicar"; SIGA no cambia ubicación ni responsable después del alta (§11). |
 | `tests/Feature/Siga/UbicacionPorCodigoTest.php` | Resolución por código, desempate, cierre y reapertura de pendientes, `siga:codigos-ubicacion`. |
 | `tests/Feature/Siga/PendientesUbicacionTest.php` | Pantalla de pendientes: asociar o crear en cualquier sede. |
 | `tests/Feature/Siga/CategoriaTabletaTest.php` | Categoría Tableta con ficha. |
@@ -254,3 +255,33 @@ Implica, al implementarlo: separar la programación por entorno (en producción 
 | Pendientes abiertos | MARCA GCS | MODELO `PC27I712D1` (de GCS) |
 
 Verificaciones: cada activo conserva la misma marca y el mismo modelo visibles (checksum), los datos operativos no cambian (checksum de ubicación, responsable, condición, situación, categoría y códigos), el `down()` deja la BD idéntica a la de antes, y `siga:sync` después de la migración: 3,779 filas, 0 cambios, 0 conflictos, 0 errores, ningún relleno nuevo.
+
+## 11. Ubicación y responsable los lleva GAPTI (2026-12-05)
+
+**Por qué.** En el SIGA la ubicación es poco fiable para TI. De los 3,290 bienes vigentes del espejo:
+
+| Cómo está ubicado en SIGA | Bienes | % |
+|---|---|---|
+| Ambiente de código actual (`COD_UBICAC` = sede; nombre y código coinciden en la sede) | 1,369 | 42 % |
+| "Toda la sede" (`TIPO_UBICAC` = 0: Sede Hualcará 670, Principal San Luis 381, San Agustín 182…) | 1,245 | 38 % |
+| Códigos antiguos de nombre libre | 675 | 20 % |
+
+Además 79 nombres de ambiente tienen huecos o errores de tipeo, y la `SEDE` del bien es la del centro de costo, no la física. Las ubicaciones actuales de GAPTI (252, planas, sin jerarquía) son copia de ese texto y tienen 38 ambientes repetidos en 82 filas (uno por sede administrativa).
+
+**Regla.**
+
+- **Bien nuevo:** entra con el **responsable** de SIGA (`EMPLEADO_FINAL`, por DNI) y **sin ubicación** ("Por ubicar"). La ubicación la fija la OTI al entregar o instalar el bien (movimiento o edición).
+- **Después del alta:** SIGA no cambia ni la ubicación ni el responsable, y una diferencia no es conflicto. Lo que SIGA diga queda en el snapshot como referencia (`id_ubicacion_siga`, `id_responsable_siga`, el texto en `raw_siga`).
+- **Única excepción:** si al dar de alta el DNI no tenía colaborador en GAPTI (pendiente COLABORADOR), el responsable se completa **una vez**, cuando se resuelve. Si la línea base ya tenía a alguien, un vacío en GAPTI (p. ej. una baja) no se vuelve a llenar.
+- La resolución por código (§3) y los pendientes UBICACION siguen funcionando, pero solo alimentan la referencia "según SIGA".
+- Los bienes que ya existían conservan su ubicación (vino de la carga inicial, con los mismos problemas): se corrige con el inventario físico desde GAPTI.
+
+**Pantallas.**
+
+- Ficha: "Por ubicar" con "Según SIGA: …" (texto del ambiente) como referencia.
+- Listado: la columna Sede muestra "Por ubicar"; el filtro Sede tiene la opción "Por ubicar (sin ubicación)" (sin filtro nuevo).
+- Formulario de edición: responsable y ubicación son opcionales **solo si el bien aún no los tiene**; si ya los tiene, no se pueden quitar.
+
+**Verificación en `gapti`:** `siga:sync` 3,779 filas, 0 cambios, misma huella de ubicación/responsable/condición/situación/estado de los 3,779 activos; un bien nuevo simulado (transacción revertida) entró con responsable, sin ubicación y REGISTRADO.
+
+**Siguiente:** catálogo de ubicaciones propio de GAPTI con jerarquía (sede → pabellón/piso → ambiente), armado por la OTI; el módulo Ubicaciones ya soporta ubicación superior.

@@ -29,6 +29,8 @@
   ];
   $badgeEstadoSiga = \App\Support\EstadoSiga::COLORES;
   $motivoEstadoSiga = \App\Support\EstadoSiga::motivo($activo, $snapshotSiga ?? null);
+  // Ubicación que registra SIGA: solo referencia (la ubicación la lleva GAPTI).
+  $ubicacionSegunSiga = ($snapshotSiga ?? null) ? trim((string) (json_decode($snapshotSiga->raw_siga)->ubicac_fisica ?? '')) : '';
   $diferenciasSiga = $activo->estado_siga === 'PENDIENTE_ACTUALIZACION' && ($snapshotSiga ?? null)
       ? \App\Support\EstadoSiga::diferencias($activo, $snapshotSiga)
       : [];
@@ -295,10 +297,19 @@
             <div class="col-md-4">
               <div class="info-box">
                 <span class="info-label fw-light d-block">Ubicación física</span>
-                <strong>{{ $activo->ubicacion?->nombre ?? 'Sin ubicación' }}</strong>
-                <small class="text-muted d-block">
-                  {{ $rutaUbicacion ? ($activo->ubicacion?->sede?->nombre_sede ? $activo->ubicacion->sede->nombre_sede . ' › ' : '') . $rutaUbicacion : '—' }}
-                </small>
+                @if ($activo->ubicacion)
+                  <strong>{{ $activo->ubicacion->nombre }}</strong>
+                  <small class="text-muted d-block">
+                    {{ $rutaUbicacion ? ($activo->ubicacion->sede?->nombre_sede ? $activo->ubicacion->sede->nombre_sede . ' › ' : '') . $rutaUbicacion : '—' }}
+                  </small>
+                @else
+                  <span class="badge bg-label-warning">Por ubicar</span>
+                  @if ($ubicacionSegunSiga !== '')
+                    <small class="text-muted d-block mt-1" title="Solo referencia: la ubicación la registra la OTI al entregar el bien.">
+                      Según SIGA: {{ $ubicacionSegunSiga }}
+                    </small>
+                  @endif
+                @endif
               </div>
             </div>
 
@@ -572,7 +583,16 @@
 
                     <div class="data-list-item">
                       <span>Ubicación física</span>
-                      <strong>{{ $rutaUbicacion ?: 'Sin ubicación registrada' }}</strong>
+                      <strong>
+                        @if ($rutaUbicacion)
+                          {{ $rutaUbicacion }}
+                        @else
+                          <span class="badge bg-label-warning">Por ubicar</span>
+                          @if ($ubicacionSegunSiga !== '')
+                            <small class="text-muted fw-normal d-block mt-1">Según SIGA: {{ $ubicacionSegunSiga }}</small>
+                          @endif
+                        @endif
+                      </strong>
                     </div>
                   </div>
                 </div>

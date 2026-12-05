@@ -209,6 +209,12 @@
     </div>
 
     {{-- Card 2: Responsable y ubicación física --}}
+    @php
+      // En edición, un bien que aún no tiene responsable/ubicación (p. ej. llegó
+      // de SIGA "Por ubicar") se puede guardar sin ellos; si ya los tiene, no.
+      $responsableObligatorio = ! $activo || $activo->id_responsable_actual;
+      $ubicacionObligatoria = ! $activo || $activo->id_ubicacion_actual;
+    @endphp
     <div class="card mb-4 rounded-4">
       <div class="card-header border-bottom d-flex align-items-center py-4 bg-label-primary rounded-top-4">
         <i class="bx bx-map-pin me-2 text-primary"></i>
@@ -231,7 +237,7 @@
                   </option>
                 @endforeach
               </select>
-              <label>Responsable asignado <span class="text-danger">*</span></label>
+              <label>Responsable asignado @if ($responsableObligatorio)<span class="text-danger">*</span>@endif</label>
               @error('id_responsable_actual')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror
@@ -253,7 +259,7 @@
 
           <div class="col-md-12">
             <label class="form-label d-flex align-items-center mb-1"><i class="bx bx-map me-1"></i>Ubicación
-              Física <span class="text-danger ms-1">*</span></label>
+              Física @if ($ubicacionObligatoria)<span class="text-danger ms-1">*</span>@endif</label>
 
             {{-- Valor real que viaja al servidor: el id del ambiente final (nodo hoja). --}}
             <input type="hidden" name="id_ubicacion_actual" id="id_ubicacion_actual"
@@ -262,7 +268,7 @@
             <div class="input-group @error('id_ubicacion_actual') is-invalid @enderror">
               {{-- Muestra la ruta jerárquica completa; JS la rellena según el id seleccionado. --}}
               <input type="text" class="form-control bg-label-secondary" id="ubicacionDisplay" readonly
-                placeholder="Sin ubicación seleccionada" style="cursor:pointer" data-bs-toggle="modal"
+                placeholder="{{ $ubicacionObligatoria ? 'Sin ubicación seleccionada' : 'Por ubicar: elige el ambiente cuando se entregue el bien' }}" style="cursor:pointer" data-bs-toggle="modal"
                 data-bs-target="#modalUbicacionTree">
               <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal"
                 data-bs-target="#modalUbicacionTree">

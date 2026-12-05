@@ -54,7 +54,7 @@ class PendientesUbicacionTest extends TestCase
         $this->assertTrue($resultados->contains('id', $this->idUbicacionA), 'También lista las de la sede principal.');
     }
 
-    public function test_asociar_a_una_ubicacion_de_otra_sede_le_asigna_el_codigo_y_la_corrida_la_aplica(): void
+    public function test_asociar_a_una_ubicacion_de_otra_sede_le_asigna_el_codigo_y_la_corrida_la_toma_como_referencia(): void
     {
         $idLab = $this->crearUbicacion($this->idOtraSede, 'LABORATORIO DE REDES');
 
@@ -67,8 +67,10 @@ class PendientesUbicacionTest extends TestCase
         $this->assertSame('RESUELTO', $pendiente->estado);
         $this->assertSame($idLab, (int) $pendiente->id_destino_resuelto);
 
+        // La corrida la guarda como "según SIGA"; el bien sigue por ubicar (la ubica la OTI).
         $this->sincronizar();
-        $this->assertSame($idLab, DB::table('activo')->value('id_ubicacion_actual'));
+        $this->assertSame($idLab, DB::table('siga_asset_snapshots')->value('id_ubicacion_siga'));
+        $this->assertNull(DB::table('activo')->value('id_ubicacion_actual'));
     }
 
     public function test_asociar_no_pisa_un_codigo_siga_existente(): void
@@ -78,9 +80,9 @@ class PendientesUbicacionTest extends TestCase
 
         $this->assertSame('100-1', DB::table('ubicaciones')->where('id_ubicacion', $this->idUbicacionA)->value('codigo_siga'));
 
-        // Igual queda el alias por código: la corrida lo aplica.
+        // Igual queda el alias por código: la corrida lo usa como referencia.
         $this->sincronizar();
-        $this->assertSame($this->idUbicacionA, DB::table('activo')->value('id_ubicacion_actual'));
+        $this->assertSame($this->idUbicacionA, DB::table('siga_asset_snapshots')->value('id_ubicacion_siga'));
     }
 
     public function test_crear_exige_la_sede(): void

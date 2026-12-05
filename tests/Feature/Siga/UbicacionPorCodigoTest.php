@@ -42,7 +42,7 @@ class UbicacionPorCodigoTest extends TestCase
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
-        $this->assertSame($idLab, $this->activoSiga($fila)->id_ubicacion_actual);
+        $this->assertSame($idLab, $this->snapshotDe($this->activoSiga($fila))->id_ubicacion_siga);
         $this->assertSame(0, $this->pendientesUbicacion()->count());
     }
 
@@ -99,7 +99,8 @@ class UbicacionPorCodigoTest extends TestCase
             ->update(['estado' => 'RESUELTO', 'id_destino_resuelto' => $this->idUbicacionB]);
         $this->sincronizar();
 
-        $this->assertSame($this->idUbicacionB, $activo->refresh()->id_ubicacion_actual);
+        $this->assertSame($this->idUbicacionB, $this->snapshotDe($activo)->id_ubicacion_siga);
+        $this->assertNull($activo->refresh()->id_ubicacion_actual, 'Queda como referencia; el bien sigue por ubicar.');
         $this->assertSame(0, $this->pendientesUbicacion()->count());
     }
 
@@ -117,7 +118,7 @@ class UbicacionPorCodigoTest extends TestCase
         $resultado = $this->sincronizar();
 
         $activo->refresh();
-        $this->assertSame($this->idUbicacionA, $activo->id_ubicacion_actual);
+        $this->assertSame($this->idUbicacionA, $this->snapshotDe($activo)->id_ubicacion_siga);
         $this->assertNotSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
         $this->assertSame(0, $resultado['activos_marcados_pendiente']);
         $this->assertSame($this->idOtraSede, $this->snapshotDe($activo)->id_sede_siga);

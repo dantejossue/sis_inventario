@@ -21,6 +21,13 @@ use Throwable;
  *  3. Si el codigo_siga ya existe en `activo`, reconcilia en 3 vías contra
  *     el snapshot guardado en la última corrida; si no existe, lo crea.
  *
+ * Ubicación y responsable los lleva GAPTI (decisión 2026-12-05): en el SIGA
+ * la ubicación es poco fiable (la mayoría de bienes está en "toda la sede" o
+ * en códigos antiguos). Un bien nuevo entra con el responsable de SIGA (DNI)
+ * y SIN ubicación ("Por ubicar"): la fija la OTI al entregarlo. Después del
+ * alta SIGA no vuelve a cambiar ninguno de los dos; lo que SIGA diga queda en
+ * el snapshot solo como referencia.
+ *
  * Procesa por bloques: una transacción por bloque, con un savepoint por fila,
  * y activos/snapshots del bloque precargados. Nunca bloquea la corrida
  * completa por una fila con datos faltantes: esa fila se guarda igual, con lo
@@ -33,10 +40,11 @@ class SigaSyncService
 
     private const FILAS_POR_BLOQUE = 500;
 
-    /** Campos que GAPTI y SIGA pueden mover por separado => conciliación de 3 vías. */
+    /**
+     * Campos que GAPTI y SIGA pueden mover por separado => conciliación de 3 vías.
+     * Ubicación y responsable no están: los lleva GAPTI (ver el comentario de la clase).
+     */
     public const CAMPOS_CONCILIADOS = [
-        'id_ubicacion_actual' => 'id_ubicacion_siga',
-        'id_responsable_actual' => 'id_responsable_siga',
         'condicion_actual' => 'condicion_actual_siga',
         'situacion_actual' => 'situacion_actual_siga',
     ];
@@ -250,7 +258,7 @@ class SigaSyncService
                 throw new RuntimeException("Fila SIGA {$codigoSiga} sin código patrimonial; no se puede crear el activo.");
             }
 
-            $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idMarca, $idModelo, $idUbicacion, $idResponsable, $snapshotNuevo);
+            $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idMarca, $idModelo, $idResponsable, $snapshotNuevo);
             $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, null);
             $this->activosNuevos++;
 
@@ -304,7 +312,6 @@ class SigaSyncService
         ?int $idCategoria,
         ?int $idMarca,
         ?int $idModelo,
-        ?int $idUbicacion,
         ?int $idResponsable,
         array $snapshotNuevo,
     ): Activo {
@@ -312,7 +319,8 @@ class SigaSyncService
             'id_marca' => $idMarca,
             'id_modelo' => $idModelo,
             'id_categoria' => $idCategoria,
-            'id_ubicacion_actual' => $idUbicacion,
+            // "Por ubicar": la ubicación de SIGA solo queda de referencia en el snapshot.
+            'id_ubicacion_actual' => null,
             'id_responsable_actual' => $idResponsable,
             'codigo_patrimonial' => $codigoPatrimonial,
             'codigo_siga' => $codigoSiga,
@@ -437,6 +445,17 @@ class SigaSyncService
                 // GAPTI no había divergido: SIGA manda, se actualiza automáticamente.
                 $cambiosAutomaticos[$campoGapti] = $valorSigaNuevo;
             }
+        }
+
+        // Responsable: solo se completa una vez, cuando un DNI que al dar de alta
+        // no tenía colaborador en GAPTI se resuelve (la línea base sigue en NULL).
+        // Si la línea base ya tenía a alguien, un vacío en GAPTI es decisión de
+        // GAPTI (p. ej. una baja) y no se vuelve a llenar.
+        if ($activo->id_responsable_actual === null
+            && $snapshotNuevo['id_responsable_siga'] !== null
+            && ($snapshotAnterior === null || $snapshotAnterior->id_responsable_siga === null)
+            && $activo->situacion_actual !== 'DADO_DE_BAJA') {
+            $cambiosAutomaticos['id_responsable_actual'] = $snapshotNuevo['id_responsable_siga'];
         }
 
         // Los catálogos (categoría/marca/modelo) nunca generan conflicto de "quién

@@ -172,6 +172,7 @@
           <label class="form-label">Sede</label>
           <select class="form-select" id="filtro-sede">
             <option value="">Todas</option>
+            <option value="__POR_UBICAR__">Por ubicar (sin ubicación)</option>
             @foreach ($sedesFiltro as $s)
               <option value="{{ $s }}">{{ $s }}</option>
             @endforeach

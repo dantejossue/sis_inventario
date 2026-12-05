@@ -30,7 +30,7 @@ class SnapshotSigaTest extends TestCase
         $this->sincronizar();
 
         $activo = $this->activoSiga($fila);
-        $this->assertSame($this->idUbicacionA, $activo->id_ubicacion_actual);
+        $this->assertNull($activo->id_ubicacion_actual, 'Bien nuevo: por ubicar.');
         $this->assertSame($this->idUbicacionA, $this->snapshotDe($activo)->id_ubicacion_siga);
 
         // SIGA mueve el bien a un ambiente que GAPTI todavía no conoce.
@@ -41,7 +41,7 @@ class SnapshotSigaTest extends TestCase
         $snapshot = $this->snapshotDe($activo);
         $this->assertSame($this->idUbicacionA, $snapshot->id_ubicacion_siga, 'La línea base no debe pasar a NULL.');
         $this->assertStringContainsString('AMBIENTE NUEVO SIN CORRESPONDENCIA', $snapshot->raw_siga, 'raw_siga guarda lo que SIGA trajo.');
-        $this->assertSame($this->idUbicacionA, $activo->id_ubicacion_actual);
+        $this->assertNull($activo->id_ubicacion_actual);
         $this->assertNotSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
         $this->assertSame(0, $resultado['activos_marcados_pendiente']);
         $this->assertTrue(
@@ -50,7 +50,7 @@ class SnapshotSigaTest extends TestCase
         );
     }
 
-    public function test_cuando_vuelve_un_valor_resoluble_distinto_se_aplica_sin_conflicto(): void
+    public function test_cuando_vuelve_un_valor_resoluble_distinto_queda_como_referencia_sin_tocar_gapti(): void
     {
         $fila = $this->filaEspejo();
         $this->cargarEspejo($fila);
@@ -59,12 +59,12 @@ class SnapshotSigaTest extends TestCase
         $this->cargarEspejo($this->ambiente('999-9', 'AMBIENTE NUEVO SIN CORRESPONDENCIA') + $fila);
         $this->sincronizar();
 
-        // SIGA termina en OFICINA B; GAPTI seguía en A (no se movió por su cuenta).
+        // SIGA termina en OFICINA B: queda como referencia, el bien no se mueve.
         $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
         $resultado = $this->sincronizar();
 
         $activo = $this->activoSiga($fila);
-        $this->assertSame($this->idUbicacionB, $activo->id_ubicacion_actual);
+        $this->assertNull($activo->id_ubicacion_actual);
         $this->assertSame($this->idUbicacionB, $this->snapshotDe($activo)->id_ubicacion_siga);
         $this->assertNotSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
         $this->assertSame(0, $resultado['activos_marcados_pendiente']);
@@ -72,20 +72,19 @@ class SnapshotSigaTest extends TestCase
 
     public function test_un_conflicto_real_se_sigue_detectando(): void
     {
-        $idUbicacionC = $this->crearUbicacion($this->idSedePrincipal, 'OFICINA C', ['codigo_siga' => '100-3']);
         $fila = $this->filaEspejo();
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
-        // GAPTI mueve el activo a C (movimiento real) y SIGA lo mueve a B.
+        // GAPTI registra el equipo como malo y SIGA lo pasa a regular.
         $activo = $this->activoSiga($fila);
-        $activo->update(['id_ubicacion_actual' => $idUbicacionC]);
-        $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
+        DB::table('activo')->where('id_activo', $activo->id_activo)->update(['condicion_actual' => 'MALO']);
+        $this->cargarEspejo(['estado_conserv' => '2'] + $fila);
         $resultado = $this->sincronizar();
 
         $activo->refresh();
         $this->assertSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
-        $this->assertSame($idUbicacionC, $activo->id_ubicacion_actual, 'En conflicto no se pisa GAPTI.');
+        $this->assertSame('MALO', $activo->condicion_actual, 'En conflicto no se pisa GAPTI.');
         $this->assertSame(1, $resultado['activos_marcados_pendiente']);
     }
 
@@ -95,19 +94,19 @@ class SnapshotSigaTest extends TestCase
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
-        // Así quedaron los 1 012 snapshots de ubicación antes de este cambio.
+        // Snapshot sin línea base de condición (como los heredados de versiones viejas).
         $activo = $this->activoSiga($fila);
-        DB::table('siga_asset_snapshots')->where('id_activo', $activo->id_activo)->update(['id_ubicacion_siga' => null]);
+        DB::table('siga_asset_snapshots')->where('id_activo', $activo->id_activo)->update(['condicion_actual_siga' => null]);
 
-        // SIGA trae una ubicación resoluble distinta a la que tiene GAPTI.
-        $this->cargarEspejo($this->ambiente('100-2', 'OFICINA B') + $fila);
+        // SIGA trae una condición distinta a la que tiene GAPTI.
+        $this->cargarEspejo(['estado_conserv' => '2'] + $fila);
         $resultado = $this->sincronizar();
 
         $activo->refresh();
-        $this->assertSame($this->idUbicacionA, $activo->id_ubicacion_actual, 'Sin línea base se respeta GAPTI.');
+        $this->assertSame('BUENO', $activo->condicion_actual, 'Sin línea base se respeta GAPTI.');
         $this->assertNotSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
         $this->assertSame(0, $resultado['activos_marcados_pendiente']);
-        $this->assertSame($this->idUbicacionB, $this->snapshotDe($activo)->id_ubicacion_siga, 'El valor de SIGA queda como nueva línea base.');
+        $this->assertSame('REGULAR', $this->snapshotDe($activo)->condicion_actual_siga, 'El valor de SIGA queda como nueva línea base.');
     }
 
     public function test_un_responsable_sin_resolver_no_cambia_el_snapshot(): void
