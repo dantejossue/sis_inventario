@@ -49,7 +49,7 @@ php artisan carga-inicial:importar ruta.xlsx
 
 `carga-inicial-2026-12-05-v4.xlsx`: Sedes y Dependencias con los nombres corregidos por el usuario en el v2 (FUNDO DON LUIS → FUNDO SAN LUIS, 16 dependencias con tildes). Ubicaciones divididas en niveles a partir del nombre del SIGA (script de una vez, no versionado):
 
-- La sede sale del nombre, no de la sede que traía (93 cambian): SEDE ADMINISTRATIVA → SAN AGUSTIN; SEDE ADMINISTRATIVA HUALCARÁ → HUALCARA › EDIFICIO ADMINISTRATIVO; FUNDO DON LUIS / SEDE PRINCIPAL SAN LUIS → FUNDO SAN LUIS; SEDE CENTRO PRE → HUALCARA › EDIFICIO CEPRE (supuesto, a confirmar); SEDE CNI → CNI; SEDE CASUARINAS → CASUARINAS.
+- La sede sale del nombre, no de la sede que traía (93 cambian): SEDE ADMINISTRATIVA → SAN AGUSTIN; SEDE ADMINISTRATIVA HUALCARÁ → HUALCARA › EDIFICIO ADMINISTRATIVO; FUNDO DON LUIS / SEDE PRINCIPAL SAN LUIS → FUNDO SAN LUIS; SEDE CENTRO PRE → HUALCARA › EDIFICIO CEPRE (confirmado por el usuario); SEDE CNI → CNI; SEDE CASUARINAS → CASUARINAS.
 - `- PISO NN -` y `PRIMER/SEGUNDO/TERCER PISO` → nivel `PISO NN`; `SOTANO` y `SEMISOTANO` → `SÓTANO`. Código del ambiente (SL01 A03, LA04…) a la columna CÓDIGO; si dos ambientes distintos se llaman igual, también va en el nombre.
 - "Toda la sede" / "todo el piso" → `SIN AMBIENTE ESPECÍFICO`. Códigos antiguos (`001010102A …`): se quedan en su sede, en la raíz, con observación.
 - 20 niveles nuevos (pisos, edificios); 53 copias unidas (mismo nombre en el mismo lugar); sugerencias de posibles duplicados en OBSERVACIÓN para que el usuario decida.
