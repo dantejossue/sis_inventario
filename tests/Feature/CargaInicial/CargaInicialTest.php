@@ -282,6 +282,49 @@ class CargaInicialTest extends TestCase
         $this->assertSame([], $forzado['errores'], 'Con --ignorar-origen se acepta (copia exacta de la base).');
     }
 
+    public function test_la_superior_elegida_de_la_lista_trae_la_sede_y_debe_ser_la_misma(): void
+    {
+        $resultado = $this->importar([
+            H::SEDES => [['NOMBRE' => 'HUALCARA', 'ESTADO' => 'ACTIVO'], ['NOMBRE' => 'SAN AGUSTIN', 'ESTADO' => 'ACTIVO']],
+            H::UBICACIONES => [
+                ['SEDE' => 'HUALCARA', 'UBICACIÓN SUPERIOR' => 'HUALCARA › EDIFICIO CEPRE', 'NOMBRE' => 'PISO 01', 'TIPO' => 'PISO', 'ESTADO' => 'ACTIVO'],
+                ['SEDE' => 'HUALCARA', 'NOMBRE' => 'EDIFICIO CEPRE', 'TIPO' => 'EDIFICIO', 'ESTADO' => 'ACTIVO'],
+                ['SEDE' => 'SAN AGUSTIN', 'UBICACIÓN SUPERIOR' => 'HUALCARA › EDIFICIO CEPRE', 'NOMBRE' => 'PISO 02', 'TIPO' => 'PISO', 'ESTADO' => 'ACTIVO'],
+            ],
+        ]);
+
+        $this->assertStringContainsString('es de otra sede', $this->mensajes($resultado));
+        $this->assertCount(1, $resultado['errores'], $this->mensajes($resultado));
+
+        unset($resultado);
+        $ok = $this->importar([
+            H::SEDES => [['NOMBRE' => 'HUALCARA', 'ESTADO' => 'ACTIVO']],
+            H::UBICACIONES => [
+                ['SEDE' => 'HUALCARA', 'UBICACIÓN SUPERIOR' => 'HUALCARA › EDIFICIO CEPRE', 'NOMBRE' => 'PISO 01', 'TIPO' => 'PISO', 'ESTADO' => 'ACTIVO'],
+                ['SEDE' => 'HUALCARA', 'NOMBRE' => 'EDIFICIO CEPRE', 'TIPO' => 'EDIFICIO', 'ESTADO' => 'ACTIVO'],
+            ],
+        ]);
+        $this->assertSame([], $ok['errores'], $this->mensajes($ok));
+        $this->assertSame(
+            DB::table('ubicaciones')->where('nombre', 'EDIFICIO CEPRE')->value('id_ubicacion'),
+            DB::table('ubicaciones')->where('nombre', 'PISO 01')->value('id_ubicacion_padre'),
+        );
+    }
+
+    public function test_la_plantilla_arma_la_ruta_completa_y_la_ofrece_como_superior(): void
+    {
+        $sede = $this->crearSede('HUALCARA', '7-547');
+        $edificio = $this->crearUbicacion($sede, 'EDIFICIO CEPRE', ['tipo' => 'EDIFICIO']);
+        $this->crearUbicacion($sede, 'PISO 01', ['tipo' => 'PISO', 'id_ubicacion_padre' => $edificio]);
+        (new CargaInicialPlantilla())->generar($this->archivo);
+
+        $hoja = IOFactory::load($this->archivo)->getSheetByName(H::UBICACIONES);
+        $this->assertSame('HUALCARA › EDIFICIO CEPRE', $hoja->getCell('E2')->getCalculatedValue());
+        $this->assertSame('HUALCARA › EDIFICIO CEPRE', $hoja->getCell('C3')->getValue(), 'La superior se exporta con la sede.');
+        $this->assertSame('HUALCARA › EDIFICIO CEPRE › PISO 01', $hoja->getCell('E3')->getCalculatedValue());
+        $this->assertSame("'Ubicaciones'!\$E\$2:\$E\$3000", $hoja->getCell('C2')->getDataValidation()->getFormula1());
+    }
+
     public function test_la_plantilla_trae_listas_y_el_dni_como_texto(): void
     {
         $this->crearCatalogosSiga();

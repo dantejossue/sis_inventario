@@ -119,7 +119,10 @@ class CargaInicialPlantilla
         return $ubicaciones->map(fn ($u) => [
             '_orden' => H::clave($u->nombre_sede) . '|' . H::clave(implode('|', $ruta($u->id_ubicacion))),
             'ID' => $u->id_ubicacion, 'SEDE' => $u->nombre_sede,
-            'UBICACIÓN SUPERIOR' => implode(H::SEPARADOR_RUTA, $ruta($u->id_ubicacion_padre)) ?: null,
+            // Como la trae la lista desplegable: la sede primero.
+            'UBICACIÓN SUPERIOR' => $u->id_ubicacion_padre
+                ? implode(H::SEPARADOR_RUTA, [$u->nombre_sede, ...$ruta($u->id_ubicacion_padre)])
+                : null,
             'NOMBRE' => $u->nombre, 'TIPO' => $u->tipo, 'CÓDIGO' => $u->codigo, 'CÓDIGO SIGA' => $u->codigo_siga,
             'DESCRIPCIÓN' => $u->descripcion, 'ESTADO' => $u->estado, 'BIENES' => (int) ($bienes[$u->id_ubicacion] ?? 0),
             'ID SEDE' => $u->id_sede,
@@ -169,6 +172,19 @@ class CargaInicialPlantilla
             }
         }
 
+        // RUTA COMPLETA se arma sola (sede › superior › nombre), también en filas
+        // nuevas, y alimenta la lista de UBICACIÓN SUPERIOR.
+        if (isset($indice['RUTA COMPLETA'])) {
+            $sede = Coordinate::stringFromColumnIndex($indice['SEDE'] + 1);
+            $superior = Coordinate::stringFromColumnIndex($indice['UBICACIÓN SUPERIOR'] + 1);
+            $nombreCol = Coordinate::stringFromColumnIndex($indice['NOMBRE'] + 1);
+            $rutaCol = $indice['RUTA COMPLETA'] + 1;
+            for ($r = 2; $r <= self::FILAS_CON_LISTAS; $r++) {
+                $hoja->setCellValue([$rutaCol, $r],
+                    "=IF({$nombreCol}{$r}=\"\",\"\",IF({$superior}{$r}=\"\",{$sede}{$r},{$superior}{$r})&\"" . H::SEPARADOR_RUTA . "\"&{$nombreCol}{$r})");
+            }
+        }
+
         // Las columnas con el ID de los enlaces solo alimentan las fórmulas: van ocultas.
         foreach ($columnas as $i => $columna) {
             if (in_array($columna, ['ID SEDE', 'ID DEPENDENCIA'], true)) {
@@ -192,6 +208,7 @@ class CargaInicialPlantilla
                 'ESTADO', 'DNI', 'CELULAR', 'CÓDIGO', 'CÓDIGO SIGA', 'FECHA INGRESO', 'FECHA SALIDA' => 14,
                 'TIPO' => 14,
                 'NOMBRE', 'UBICACIÓN SUPERIOR', 'DEPENDENCIA', 'DESCRIPCIÓN', 'OBSERVACIÓN' => 45,
+                'RUTA COMPLETA' => 60,
                 default => 24,
             });
         }
@@ -208,6 +225,11 @@ class CargaInicialPlantilla
             'SEDE' => "'" . H::SEDES . "'!\$B\$2:\$B\$500",
             'DEPENDENCIA' => "'" . H::DEPENDENCIAS . "'!\$B\$2:\$B\$2000",
         ];
+        $posRuta = array_search('RUTA COMPLETA', $columnas, true);
+        if ($posRuta !== false) {
+            $letraRuta = Coordinate::stringFromColumnIndex($posRuta + 1);
+            $fuentes['UBICACIÓN SUPERIOR'] = "'" . H::UBICACIONES . "'!\${$letraRuta}\$2:\${$letraRuta}\$" . self::FILAS_CON_LISTAS;
+        }
 
         foreach ($columnas as $i => $columna) {
             $fuente = $fuentes[H::nombreColumna($columna)] ?? null;
@@ -246,7 +268,10 @@ class CargaInicialPlantilla
             ['', false],
             ['Ubicaciones', true],
             ['- Se arman en árbol dentro de cada sede: Pabellón › Piso › Ambiente.', false],
-            ['- UBICACIÓN SUPERIOR es la ruta de la ubicación de arriba, separada con ›  o  >  (ej.: PABELLÓN CEPRE › PISO 01). Vacía = cuelga directo de la sede.', false],
+            ['- Una fila por cada nivel. En NOMBRE va solo el nombre de ese nivel (PISO 01, no la ruta).', false],
+            ['- UBICACIÓN SUPERIOR: elígela de la lista; son las RUTAS COMPLETAS de la hoja. Vacía = cuelga directo de la sede.', false],
+            ['- RUTA COMPLETA (gris) se arma sola: primero crea la fila del nivel de arriba y su ruta aparecerá en la lista para el de abajo.', false],
+            ['  Ejemplo:  HUALCARA | (vacía) | EDIFICIO CEPRE  →  HUALCARA | HUALCARA › EDIFICIO CEPRE | PISO 01  →  HUALCARA | HUALCARA › EDIFICIO CEPRE › PISO 01 | SALON 01', false],
             ['- La superior debe estar en la misma sede (en esta hoja o ya en GAPTI).', false],
             ['- Tipos: ' . implode(', ', H::TIPOS_UBICACION) . '. Salón = AULA.', false],
             ['', false],

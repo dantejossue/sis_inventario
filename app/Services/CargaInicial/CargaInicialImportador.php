@@ -251,9 +251,9 @@ class CargaInicialImportador
         $this->indexarRutas();
         $vistos = [];
 
-        // Padres antes que hijos: por cantidad de niveles de la ruta superior.
-        usort($filas, fn ($a, $b) => [count(H::partesRuta($a['UBICACIÓN SUPERIOR'])), $a['_fila']]
-            <=> [count(H::partesRuta($b['UBICACIÓN SUPERIOR'])), $b['_fila']]);
+        // Padres antes que hijos: por cantidad de niveles de la ruta superior (sin la sede).
+        usort($filas, fn ($a, $b) => [count($this->superior($a)[0]), $a['_fila']]
+            <=> [count($this->superior($b)[0]), $b['_fila']]);
 
         foreach ($filas as $f) {
             $n = $f['_fila'];
@@ -283,7 +283,12 @@ class CargaInicialImportador
                 continue;
             }
 
-            $partesPadre = H::partesRuta($f['UBICACIÓN SUPERIOR']);
+            [$partesPadre, $sedeDeLaRuta] = $this->superior($f);
+            if ($sedeDeLaRuta !== null && $sedeDeLaRuta !== $idSede) {
+                $this->error(H::UBICACIONES, $n, 'La UBICACIÓN SUPERIOR "' . H::limpiar($f['UBICACIÓN SUPERIOR'])
+                    . "\" es de otra sede: la superior debe estar en la sede {$f['SEDE']}.");
+                continue;
+            }
             $idPadre = null;
             if ($partesPadre !== []) {
                 $idPadre = $this->rutas[$idSede][H::clave(implode('|', $partesPadre))] ?? null;
@@ -327,6 +332,22 @@ class CargaInicialImportador
                 $this->rutas[$idSede][$claveRuta] = $id;
             }
         }
+    }
+
+    /**
+     * Partes de UBICACIÓN SUPERIOR sin la sede, y el id de la sede si la ruta
+     * empieza con ella (así la trae la lista desplegable: "SEDE › PABELLÓN › PISO").
+     * También se acepta la ruta sin la sede.
+     *
+     * @return array{0: list<string>, 1: ?int}
+     */
+    private function superior(array $f): array
+    {
+        $partes = H::partesRuta($f['UBICACIÓN SUPERIOR']);
+        $primera = H::clave($partes[0] ?? '');
+        $idSede = $this->sedes[$primera] ?? $this->sedesAntes[$primera] ?? null;
+
+        return $idSede === null ? [$partes, null] : [array_slice($partes, 1), $idSede];
     }
 
     /** Rutas actuales de GAPTI (nombres desde la raíz de la sede) para resolver UBICACIÓN SUPERIOR. */
