@@ -24,7 +24,8 @@
     </div>
     <div class="text-end small">
       <span class="text-muted">Copia de SIGA del:</span>
-      <span class="fw-semibold">{{ $extraidoEn ? \Illuminate\Support\Carbon::parse($extraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
+      <span
+        class="fw-semibold">{{ $extraidoEn ? \Illuminate\Support\Carbon::parse($extraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
     </div>
   </div>
 
@@ -33,7 +34,8 @@
       <li class="nav-item">
         <a class="nav-link {{ $vista === $v ? 'active' : '' }}" href="{{ $urlVista($v) }}">
           {{ $etiqueta }}
-          <span class="badge rounded-pill {{ $vista === $v ? 'bg-white text-primary' : 'bg-label-secondary' }} ms-1">{{ number_format($conteos[$v]) }}</span>
+          <span
+            class="badge rounded-pill {{ $vista === $v ? 'bg-white text-primary' : 'bg-label-secondary' }} ms-1">{{ number_format($conteos[$v]) }}</span>
         </a>
       </li>
     @endforeach
@@ -58,7 +60,8 @@
         </div>
         <div class="col-lg-3 col-md-4 d-flex gap-2">
           <button class="btn btn-primary w-100"><i class="bx bx-search me-1"></i> Buscar</button>
-          <a href="{{ route('siga.espejo.index', ['vista' => $vista]) }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="bx bx-reset"></i></a>
+          <a href="{{ route('siga.espejo.index', ['vista' => $vista]) }}" class="btn btn-outline-secondary"
+            title="Limpiar búsqueda"><i class="bx bx-reset"></i></a>
         </div>
       </form>
     </div>
@@ -87,11 +90,12 @@
           @forelse ($filas as $f)
             <tr>
               <td class="text-nowrap">
-                <a href="{{ route('siga.espejo.ver', $f->codigo_siga) }}" class="fw-semibold">{{ $f->codigo_activo }}</a>
+                <a href="{{ route('siga.espejo.ver', $f->codigo_siga) }}"
+                  class="fw-semibold">{{ $f->codigo_activo }}</a>
                 <small class="text-muted d-block">{{ $f->codigo_siga }}</small>
               </td>
               <td style="min-width: 180px">
-                {{ $f->familia_nombre ?? '—' }}
+                {{-- {{ $f->familia_nombre ?? '—' }} --}}
                 <small class="text-muted d-block">{{ \Illuminate\Support\Str::limit($f->nombre_item, 60) }}</small>
               </td>
               <td>{{ trim(($f->marca_nombre ?? '') . ' · ' . ($f->modelo ?? ''), ' ·') ?: '—' }}</td>
@@ -123,7 +127,8 @@
                   <span class="text-muted">Eliminado en GAPTI</span>
                 @elseif ($f->id_activo)
                   <a href="{{ route('activos.ver', $f->id_activo) }}">Ver activo</a>
-                  <span class="badge bg-label-{{ EstadoSiga::COLORES[$f->estado_siga] ?? 'secondary' }} d-block mt-1">{{ EstadoSiga::etiqueta($f->estado_siga) }}</span>
+                  <span
+                    class="badge bg-label-{{ EstadoSiga::COLORES[$f->estado_siga] ?? 'secondary' }} d-block mt-1">{{ EstadoSiga::etiqueta($f->estado_siga) }}</span>
                 @else
                   <span class="text-muted">No registrado</span>
                 @endif
