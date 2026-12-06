@@ -29,13 +29,20 @@ final class HojasCargaInicial
         self::SEDES => ['ID', 'NOMBRE*', 'DIRECCIÓN', 'CÓDIGO SIGA', 'ESTADO*', 'OBSERVACIÓN'],
         self::DEPENDENCIAS => ['ID', 'NOMBRE*', 'DESCRIPCIÓN', 'ESTADO*', 'OBSERVACIÓN'],
         self::SEDE_DEPENDENCIA => ['ID', 'SEDE*', 'DEPENDENCIA*', 'ESTADO*', 'OBSERVACIÓN', 'ID SEDE', 'ID DEPENDENCIA'],
-        self::UBICACIONES => ['ID', 'SEDE*', 'UBICACIÓN SUPERIOR', 'NOMBRE*', 'RUTA COMPLETA', 'TIPO*', 'CÓDIGO', 'CÓDIGO SIGA', 'DESCRIPCIÓN', 'ESTADO*', 'BIENES', 'OBSERVACIÓN', 'ID SEDE'],
+        self::UBICACIONES => ['ID', 'SEDE*', 'UBICACIÓN SUPERIOR', 'NOMBRE*', 'RUTA COMPLETA', 'TIPO*', 'CÓDIGO', 'CÓDIGO SIGA', 'DESCRIPCIÓN', 'ESTADO*', 'UNIR A (ID)', 'BIENES', 'OBSERVACIÓN', 'ID SEDE'],
         self::COLABORADORES => ['ID', 'DNI*', 'APELLIDO PATERNO*', 'APELLIDO MATERNO', 'NOMBRES*', 'SEDE', 'DEPENDENCIA', 'CARGO',
             'CONDICIÓN LABORAL*', 'CELULAR', 'CORREO', 'FECHA INGRESO', 'FECHA SALIDA', 'ESTADO*', 'OBSERVACIÓN', 'ID SEDE', 'ID DEPENDENCIA'],
     ];
 
     /** Columnas informativas: se exportan pero el importador las ignora. */
     public const SOLO_LECTURA = ['OBSERVACIÓN', 'BIENES', 'ID SEDE', 'ID DEPENDENCIA', 'RUTA COMPLETA'];
+
+    /**
+     * Columnas que se cargan pero pueden faltar (Excel generados antes de que existieran).
+     * UNIR A (ID): la ubicación de esa fila es una copia de otra; sus bienes pasan a la
+     * del ID indicado y la copia se elimina.
+     */
+    public const OPCIONALES = ['UNIR A (ID)'];
 
     /**
      * Columnas de nombre que en la plantilla son fórmulas: leen el nombre de la

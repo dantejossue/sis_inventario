@@ -23,8 +23,9 @@ class CargaInicialPlantilla
 
     /**
      * @param  array<string, list<array<string, mixed>>>  $filasExtra  hoja => filas (columna => valor) a agregar sin ID
+     * @param  array<string, list<array<string, mixed>>>  $reemplazar  hoja => filas que reemplazan a las de GAPTI (propuesta armada aparte)
      */
-    public function generar(string $ruta, array $filasExtra = []): array
+    public function generar(string $ruta, array $filasExtra = [], array $reemplazar = []): array
     {
         $libro = new Spreadsheet();
         $this->hojaInstrucciones($libro->getActiveSheet());
@@ -33,7 +34,7 @@ class CargaInicialPlantilla
         foreach (H::ORDEN as $nombre) {
             $hoja = $libro->createSheet();
             $hoja->setTitle($nombre);
-            $filas = array_merge($this->filas($nombre), $filasExtra[$nombre] ?? []);
+            $filas = array_merge($reemplazar[$nombre] ?? $this->filas($nombre), $filasExtra[$nombre] ?? []);
             $this->escribir($hoja, $nombre, $filas);
             $conteo[$nombre] = count($filas);
         }
@@ -205,6 +206,7 @@ class CargaInicialPlantilla
         foreach ($columnas as $i => $columna) {
             $hoja->getColumnDimensionByColumn($i + 1)->setWidth(match (H::nombreColumna($columna)) {
                 'ID', 'BIENES' => 8,
+                'UNIR A (ID)' => 12,
                 'ESTADO', 'DNI', 'CELULAR', 'CÓDIGO', 'CÓDIGO SIGA', 'FECHA INGRESO', 'FECHA SALIDA' => 14,
                 'TIPO' => 14,
                 'NOMBRE', 'UBICACIÓN SUPERIOR', 'DEPENDENCIA', 'DESCRIPCIÓN', 'OBSERVACIÓN' => 45,
@@ -273,6 +275,8 @@ class CargaInicialPlantilla
             ['- RUTA COMPLETA (gris) se arma sola: primero crea la fila del nivel de arriba y su ruta aparecerá en la lista para el de abajo.', false],
             ['  Ejemplo:  HUALCARA | (vacía) | EDIFICIO CEPRE  →  HUALCARA | HUALCARA › EDIFICIO CEPRE | PISO 01  →  HUALCARA | HUALCARA › EDIFICIO CEPRE › PISO 01 | SALON 01', false],
             ['- La superior debe estar en la misma sede (en esta hoja o ya en GAPTI).', false],
+            ['- UNIR A (ID): si una fila es copia de otra ubicación (el mismo ambiente dos veces), pon aquí el ID de la que se conserva:', false],
+            ['  sus bienes pasan a esa y la copia se elimina. Solo en filas con ID; el resto de la fila no se carga.', false],
             ['- Tipos: ' . implode(', ', H::TIPOS_UBICACION) . '. Salón = AULA.', false],
             ['', false],
             ['Colaboradores', true],

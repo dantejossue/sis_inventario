@@ -20,8 +20,8 @@ class CargaInicialImportarCommand extends Command
         $resultado = $importador->importar($this->argument('archivo'), $prueba, (bool) $this->option('ignorar-origen'));
 
         $this->table(
-            ['Hoja', 'Nuevos', 'Actualizados', 'Sin cambios'],
-            collect($resultado['conteo'])->map(fn ($c, $hoja) => [$hoja, $c['creados'], $c['actualizados'], $c['sin_cambios']])->values(),
+            ['Hoja', 'Nuevos', 'Actualizados', 'Sin cambios', 'Unidas'],
+            collect($resultado['conteo'])->map(fn ($c, $hoja) => [$hoja, $c['creados'], $c['actualizados'], $c['sin_cambios'], $c['unidos']])->values(),
         );
 
         if ($resultado['avisos'] !== []) {

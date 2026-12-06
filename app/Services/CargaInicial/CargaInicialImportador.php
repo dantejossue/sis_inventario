@@ -55,7 +55,7 @@ class CargaInicialImportador
         foreach (H::ORDEN as $nombre) {
             $hoja = $libro->getSheetByName($nombre);
             $hojas[$nombre] = $hoja ? $this->leerHoja($nombre, $hoja->toArray(null, true, false, false)) : null;
-            $this->conteo[$nombre] = ['creados' => 0, 'actualizados' => 0, 'sin_cambios' => 0];
+            $this->conteo[$nombre] = ['creados' => 0, 'actualizados' => 0, 'sin_cambios' => 0, 'unidos' => 0];
         }
 
         // Los ID solo valen en la base donde se generó el Excel: en otra
@@ -94,7 +94,7 @@ class CargaInicialImportador
     private function leerHoja(string $nombre, array $celdas): array
     {
         $cabecera = array_map(fn ($c) => H::nombreColumna(trim((string) $c)), $celdas[0] ?? []);
-        $faltan = array_diff(array_map([H::class, 'nombreColumna'], H::COLUMNAS[$nombre]), $cabecera, H::SOLO_LECTURA);
+        $faltan = array_diff(array_map([H::class, 'nombreColumna'], H::COLUMNAS[$nombre]), $cabecera, H::SOLO_LECTURA, H::OPCIONALES);
         if ($faltan !== []) {
             $this->error($nombre, 1, 'Faltan las columnas: ' . implode(', ', $faltan) . '.');
 
@@ -251,6 +251,17 @@ class CargaInicialImportador
         $this->indexarRutas();
         $vistos = [];
 
+        // Las copias que se unen a otra no se cargan como ubicación: se procesan al final.
+        $uniones = [];
+        $filas = array_values(array_filter($filas, function ($f) use (&$uniones) {
+            if (trim((string) ($f['UNIR A (ID)'] ?? '')) === '') {
+                return true;
+            }
+            $uniones[] = $f;
+
+            return false;
+        }));
+
         // Padres antes que hijos: por cantidad de niveles de la ruta superior (sin la sede).
         usort($filas, fn ($a, $b) => [count($this->superior($a)[0]), $a['_fila']]
             <=> [count($this->superior($b)[0]), $b['_fila']]);
@@ -319,7 +330,7 @@ class CargaInicialImportador
                 $antes = DB::table('ubicaciones')->where('id_ubicacion', $id)->first();
                 $bienes = DB::table('activo')->whereNull('deleted_at')->where('id_ubicacion_actual', $id)->count();
                 if ($bienes > 0 && (int) $antes->id_sede !== $idSede) {
-                    $this->aviso(H::UBICACIONES, $n, "\"{$nombre}\" cambia de sede y tiene {$bienes} bienes: pasan con ella a la sede {$f['SEDE']}.");
+                    $this->aviso(H::UBICACIONES, $n, "\"{$nombre}\" cambia de sede y tiene " . ($bienes === 1 ? '1 bien: pasa' : "{$bienes} bienes: pasan") . " con ella a la sede {$f['SEDE']}.");
                 }
             }
 
@@ -330,6 +341,80 @@ class CargaInicialImportador
             ], $n);
             if ($id !== null) {
                 $this->rutas[$idSede][$claveRuta] = $id;
+            }
+        }
+
+        $this->unirCopias($uniones);
+    }
+
+    /**
+     * Cada fila con UNIR A (ID) es una copia de otra ubicación (el mismo
+     * ambiente cargado dos veces): sus bienes y referencias pasan a la que se
+     * conserva y la copia se elimina. Si su código SIGA es otro, queda como
+     * alias resuelto para que siga:sync lo siga reconociendo.
+     */
+    private function unirCopias(array $uniones): void
+    {
+        $copias = [];
+        foreach ($uniones as $f) {
+            $copias[(int) $f['ID']] = (int) trim((string) $f['UNIR A (ID)']);
+        }
+
+        foreach ($uniones as $f) {
+            $n = $f['_fila'];
+            $idCopia = $this->idDeFila(H::UBICACIONES, $n, $f['ID'], 'ubicaciones', 'id_ubicacion');
+            $destino = trim((string) $f['UNIR A (ID)']);
+            if ($idCopia === null) {
+                $this->error(H::UBICACIONES, $n, 'UNIR A (ID) solo sirve en filas con ID (una ubicación que ya existe).');
+                continue;
+            }
+            if ($idCopia === false) {
+                continue;
+            }
+            if (! ctype_digit($destino) || ! DB::table('ubicaciones')->where('id_ubicacion', (int) $destino)->exists()) {
+                $this->error(H::UBICACIONES, $n, "UNIR A (ID) {$destino} no existe en GAPTI.");
+                continue;
+            }
+            $idDestino = (int) $destino;
+            if ($idDestino === $idCopia) {
+                $this->error(H::UBICACIONES, $n, 'Una ubicación no se puede unir a sí misma.');
+                continue;
+            }
+            if (isset($copias[$idDestino])) {
+                $this->error(H::UBICACIONES, $n, "La ubicación {$idDestino} también se une a otra: une las dos directo a la que se conserva.");
+                continue;
+            }
+            if (DB::table('ubicaciones')->where('id_ubicacion_padre', $idCopia)->exists()) {
+                $this->error(H::UBICACIONES, $n, "La ubicación {$idCopia} tiene sububicaciones: muévelas antes de unirla.");
+                continue;
+            }
+            $movimientos = DB::table('detalle_movimiento_activo')
+                ->where(fn ($q) => $q->where('id_ubicacion_origen', $idCopia)->orWhere('id_ubicacion_destino', $idCopia))
+                ->count();
+            if ($movimientos > 0) {
+                $this->error(H::UBICACIONES, $n, "La ubicación {$idCopia} aparece en {$movimientos} movimientos: no se une para no cambiar el historial.");
+                continue;
+            }
+
+            $copia = DB::table('ubicaciones')->where('id_ubicacion', $idCopia)->first();
+            $codigoDestino = DB::table('ubicaciones')->where('id_ubicacion', $idDestino)->value('codigo_siga');
+            $bienes = DB::table('activo')->where('id_ubicacion_actual', $idCopia)->update(['id_ubicacion_actual' => $idDestino]);
+            DB::table('siga_asset_snapshots')->where('id_ubicacion_siga', $idCopia)->update(['id_ubicacion_siga' => $idDestino]);
+            DB::table('siga_pendientes')->where('tipo', 'UBICACION')->where('id_destino_resuelto', $idCopia)
+                ->update(['id_destino_resuelto' => $idDestino]);
+            if ($copia->codigo_siga !== null && $copia->codigo_siga !== $codigoDestino) {
+                DB::table('siga_pendientes')->updateOrInsert(
+                    ['tipo' => 'UBICACION', 'valor_origen' => $copia->nombre, 'contexto' => $copia->codigo_siga],
+                    ['estado' => 'RESUELTO', 'id_destino_resuelto' => $idDestino, 'resuelto_en' => now(),
+                        'veces_visto' => 0, 'primera_vez_en' => now(), 'ultima_vez_en' => now(), 'creado_en' => now()],
+                );
+            }
+            DB::table('ubicaciones')->where('id_ubicacion', $idCopia)->delete();
+
+            $this->conteo[H::UBICACIONES]['unidos']++;
+            if ($bienes > 0) {
+                $this->aviso(H::UBICACIONES, $n, "\"{$copia->nombre}\" (ID {$idCopia}) se une a la ID {$idDestino}: "
+                    . ($bienes === 1 ? 'su bien pasa ahí.' : "sus {$bienes} bienes pasan ahí."));
             }
         }
     }

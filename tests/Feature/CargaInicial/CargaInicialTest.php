@@ -325,6 +325,60 @@ class CargaInicialTest extends TestCase
         $this->assertSame("'Ubicaciones'!\$E\$2:\$E\$3000", $hoja->getCell('C2')->getDataValidation()->getFormula1());
     }
 
+    public function test_unir_una_copia_pasa_sus_bienes_y_deja_su_codigo_como_alias(): void
+    {
+        $this->crearCatalogosSiga(); // OFICINA A (100-1) y OFICINA B (100-2): B es copia de A.
+        $fila = $this->filaEspejo($this->ambiente('100-2', 'OFICINA B'));
+        $this->cargarEspejo($fila);
+        $this->sincronizar();
+        $activo = $this->activoSiga($fila);
+        $activo->update(['id_ubicacion_actual' => $this->idUbicacionB]);
+
+        $resultado = $this->importar([
+            H::SEDES => [['NOMBRE' => 'SEDE PRINCIPAL', 'CÓDIGO SIGA' => '1-547', 'ESTADO' => 'ACTIVO']],
+            H::UBICACIONES => [
+                ['ID' => $this->idUbicacionA, 'SEDE' => 'SEDE PRINCIPAL', 'NOMBRE' => 'OFICINA A', 'TIPO' => 'OFICINA', 'CÓDIGO SIGA' => '100-1', 'ESTADO' => 'ACTIVO'],
+                ['ID' => $this->idUbicacionB, 'SEDE' => 'SEDE PRINCIPAL', 'NOMBRE' => 'OFICINA A', 'TIPO' => 'OFICINA', 'ESTADO' => 'ACTIVO', 'UNIR A (ID)' => $this->idUbicacionA],
+            ],
+        ]);
+
+        $this->assertSame([], $resultado['errores'], $this->mensajes($resultado));
+        $this->assertSame(1, $resultado['conteo'][H::UBICACIONES]['unidos']);
+        $this->assertStringContainsString('su bien pasa ahí', $this->mensajes($resultado, 'avisos'));
+        $this->assertSame($this->idUbicacionA, $activo->refresh()->id_ubicacion_actual);
+        $this->assertFalse(DB::table('ubicaciones')->where('id_ubicacion', $this->idUbicacionB)->exists());
+        $this->assertSame($this->idUbicacionA, $this->snapshotDe($activo)->id_ubicacion_siga);
+
+        // El código de la copia (100-2) sigue resolviendo, ahora a la que se conservó.
+        $this->sincronizar();
+        $this->assertSame($this->idUbicacionA, $this->snapshotDe($activo)->id_ubicacion_siga);
+        $this->assertSame(0, DB::table('siga_pendientes')->where('tipo', 'UBICACION')->where('estado', 'PENDIENTE')->count());
+    }
+
+    public function test_unir_rechaza_casos_invalidos(): void
+    {
+        $sede = $this->crearSede('HUALCARA', '7-547');
+        $a = $this->crearUbicacion($sede, 'A');
+        $b = $this->crearUbicacion($sede, 'B');
+        $c = $this->crearUbicacion($sede, 'C');
+        $d = $this->crearUbicacion($sede, 'D');
+        $this->crearUbicacion($sede, 'HIJA DE C', ['id_ubicacion_padre' => $c]);
+
+        $resultado = $this->importar([H::UBICACIONES => [
+            ['SEDE' => 'HUALCARA', 'NOMBRE' => 'NUEVA', 'TIPO' => 'OFICINA', 'ESTADO' => 'ACTIVO', 'UNIR A (ID)' => $a],
+            ['ID' => $b, 'SEDE' => 'HUALCARA', 'NOMBRE' => 'B', 'TIPO' => 'OFICINA', 'ESTADO' => 'ACTIVO', 'UNIR A (ID)' => $c],
+            ['ID' => $c, 'SEDE' => 'HUALCARA', 'NOMBRE' => 'C', 'TIPO' => 'OFICINA', 'ESTADO' => 'ACTIVO', 'UNIR A (ID)' => $a],
+            ['ID' => $d, 'SEDE' => 'HUALCARA', 'NOMBRE' => 'D', 'TIPO' => 'OFICINA', 'ESTADO' => 'ACTIVO', 'UNIR A (ID)' => 9999],
+        ]]);
+
+        $mensajes = $this->mensajes($resultado);
+        $this->assertStringContainsString('solo sirve en filas con ID', $mensajes);
+        $this->assertStringContainsString('también se une a otra', $mensajes);
+        $this->assertStringContainsString('tiene sububicaciones', $mensajes);
+        $this->assertStringContainsString('UNIR A (ID) 9999 no existe', $mensajes);
+        $this->assertSame(5, DB::table('ubicaciones')->count(), 'No se borró nada.');
+    }
+
     public function test_la_plantilla_trae_listas_y_el_dni_como_texto(): void
     {
         $this->crearCatalogosSiga();
