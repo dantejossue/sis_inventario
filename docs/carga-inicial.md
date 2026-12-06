@@ -54,3 +54,4 @@ php artisan carga-inicial:importar ruta.xlsx
 - "Toda la sede" / "todo el piso" → `SIN AMBIENTE ESPECÍFICO`. Códigos antiguos (`001010102A …`): se quedan en su sede, en la raíz, con observación.
 - 20 niveles nuevos (pisos, edificios); 53 copias unidas (mismo nombre en el mismo lugar); sugerencias de posibles duplicados en OBSERVACIÓN para que el usuario decida.
 - `--dry-run`: 0 errores. Simulación con rollback: 252 → 219 ubicaciones, los 3 778 bienes con ubicación la conservan, ninguno queda en una ubicación con hijas.
+- **Cargado en `gapti` local el 2026-12-05** (respaldo previo en `storage/app/respaldos/gapti-antes-carga-inicial-v4-20261205-2026.sql`, no versionado). Después: 219 ubicaciones (161 con superior), 0 bienes en ubicaciones con hijas o inexistentes; plantilla nueva (v5) reimportada en seco = todo sin cambios; `siga:sync` = 0 cambios, 0 pendientes, ubicación y responsable de los bienes idénticos a antes.
