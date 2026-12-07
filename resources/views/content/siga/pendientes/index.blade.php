@@ -12,6 +12,7 @@
   $contextoLabel = function ($p) use ($marcasContexto, $sedesContexto) {
       return match ($p->tipo) {
           'CATEGORIA' => 'Familia SIGA: ' . ($p->contexto ?? '—'),
+          'MARCA' => $p->contexto === null ? '—' : 'Código SIGA: ' . $p->contexto,
           'MODELO' => 'Marca: ' . ($marcasContexto[$p->contexto] ?? "#{$p->contexto}"),
           'UBICACION' => \App\Services\Siga\SigaCorrespondenceResolver::esCodigoUbicacion($p->contexto)
               ? 'Código SIGA: ' . $p->contexto

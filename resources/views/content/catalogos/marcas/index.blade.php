@@ -41,6 +41,7 @@
                 <th class="fw-bold">#</th>
                 <th class="fw-bold">Nombre</th>
                 <th class="fw-bold">Modelos</th>
+                <th class="fw-bold">Códigos SIGA</th>
                 <th class="fw-bold">Estado</th>
                 <th class="fw-bold">Acciones</th>
               </tr>

@@ -89,7 +89,7 @@ class MarcaSigaTest extends TestCase
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
-        $this->cargarEspejo(['marca_nombre' => 'HP', 'modelo' => 'PRODESK 400'] + $fila);
+        $this->cargarEspejo($this->filaEspejo(['secuencia' => $fila['secuencia'], 'marca_nombre' => 'HP', 'modelo' => 'PRODESK 400']));
         $resumen = $this->sincronizar();
 
         $activo = $this->activoSiga($fila);
@@ -109,7 +109,7 @@ class MarcaSigaTest extends TestCase
         $activo->update(['id_marca' => $this->idMarca('LENOVO')]);
 
         // Ahora SIGA dice HP PRODESK 400: GAPTI conserva LENOVO y no toma un modelo HP.
-        $this->cargarEspejo(['marca_nombre' => 'HP', 'modelo' => 'PRODESK 400'] + $fila);
+        $this->cargarEspejo($this->filaEspejo(['secuencia' => $fila['secuencia'], 'marca_nombre' => 'HP', 'modelo' => 'PRODESK 400']));
         $this->sincronizar();
 
         $activo->refresh();

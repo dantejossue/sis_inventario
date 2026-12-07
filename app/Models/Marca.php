@@ -20,6 +20,12 @@ class Marca extends Model
         return $this->hasMany(Modelo::class, 'id_marca', 'id_marca');
     }
 
+    /** Códigos de marca del SIGA que siga:sync traduce a esta marca. */
+    public function codigosSiga()
+    {
+        return $this->hasMany(SigaMarca::class, 'id_marca', 'id_marca')->orderBy('codigo_marca');
+    }
+
     public function activos()
     {
         return $this->hasMany(Activo::class, 'id_marca', 'id_marca');

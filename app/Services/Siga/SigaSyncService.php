@@ -234,7 +234,7 @@ class SigaSyncService
         }
 
         $idCategoria = $this->resolver->resolverCategoria($fila->grupo_bien, $fila->familia_bien, $fila->familia_nombre, $codigoSiga);
-        $idMarca = $this->resolver->resolverMarca($fila->marca_nombre, $codigoSiga);
+        $idMarca = $this->resolver->resolverMarca($fila->tipo_marca, $fila->marca, $fila->marca_nombre, $codigoSiga);
         $idModelo = $this->resolver->resolverModelo($idMarca, $fila->modelo, $codigoSiga);
         $idUbicacion = $this->resolver->resolverUbicacion(
             SigaCorrespondenceResolver::codigoUbicacion($fila->tipo_ubicac, $fila->cod_ubicac),

@@ -12,7 +12,9 @@ class MarcaController extends Controller
 {
     public function index()
     {
-        $marcas     = Marca::withCount('modelos')->get();
+        $marcas     = Marca::withCount('modelos')
+            ->with('codigosSiga:codigo_marca,nombre_marca_siga,id_marca')
+            ->get();
         $categorias = CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get();
 
         $modelos = Modelo::with('marca', 'categoriaActivo')->get()->map(function ($m) {

@@ -84,6 +84,12 @@ trait EscenarioSiga
     {
         $secuencia = $valores['secuencia'] ?? $this->siguienteSecuencia++;
 
+        // Como en el SIGA real, la marca viaja con su código: el de siga_marca para ese nombre.
+        if (! array_key_exists('marca', $valores)) {
+            $codigo = DB::table('siga_marca')->where('nombre_marca_siga', $valores['marca_nombre'] ?? 'HP')->first();
+            $valores += ['tipo_marca' => $codigo?->tipo_marca, 'marca' => $codigo?->marca];
+        }
+
         return $valores + [
             'sec_ejec' => 1372,
             'tipo_modalidad' => 1,

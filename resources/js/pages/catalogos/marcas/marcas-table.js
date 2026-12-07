@@ -24,6 +24,23 @@ $(function () {
           `<span class="badge bg-label-info">${c} modelo${c !== 1 ? 's' : ''}</span>`
       },
       {
+        // Solo lectura: se enlazan desde Integración SIGA → Pendientes de conciliación.
+        data: 'codigos_siga',
+        defaultContent: '',
+        render: (codigos, type) => {
+          const lista = codigos || [];
+          if (type !== 'display') return lista.map(c => `${c.codigo_marca} ${c.nombre_marca_siga ?? ''}`).join(' ');
+          if (!lista.length) return '<span class="text-muted">—</span>';
+          const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const detalle = lista
+            .map(c => `${esc(c.codigo_marca)} · ${esc(c.nombre_marca_siga)}`)
+            .join('<br>')
+            .replace(/"/g, '&quot;');
+          return `<span class="badge bg-label-secondary" data-bs-toggle="tooltip" data-bs-html="true" title="${detalle}">
+                    ${lista.length} código${lista.length !== 1 ? 's' : ''}</span>`;
+        }
+      },
+      {
         data: 'estado',
         render: e =>
           e === 'ACTIVO'

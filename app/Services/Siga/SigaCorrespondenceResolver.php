@@ -7,6 +7,7 @@ use App\Models\Colaborador;
 use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\SigaFamiliaCategoria;
+use App\Models\SigaMarca;
 use App\Models\Sede_Dependencia;
 use App\Models\Ubicacion;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,10 @@ class SigaCorrespondenceResolver
     /** "GRUPO-FAMILIA" => id_categoria (null: familia conocida pero sin categoría). */
     private array $categoriaByFamilia = [];
     private array $marcaByNombre = [];
+    /** "TIPO_MARCA-MARCA" => id_marca (null: código conocido pero sin marca). */
+    private array $marcaByCodigo = [];
+    /** Códigos que el SIGA usa para "sin marca" (S/M, SIN MARCA). */
+    private array $codigosSinMarca = [];
     private array $modeloByMarcaYNombre = [];
     /** id_modelo => id_marca: un modelo solo vale para un activo de su marca. */
     private array $marcaByModelo = [];
@@ -64,6 +69,14 @@ class SigaCorrespondenceResolver
 
         foreach (Marca::query()->select('id_marca', 'nombre')->get() as $m) {
             $this->marcaByNombre[$this->normalizar($m->nombre)] = $m->id_marca;
+        }
+
+        foreach (SigaMarca::query()->select('codigo_marca', 'id_marca', 'sin_dato')->get() as $m) {
+            if ($m->sin_dato) {
+                $this->codigosSinMarca[$m->codigo_marca] = true;
+            } else {
+                $this->marcaByCodigo[$m->codigo_marca] = $m->id_marca;
+            }
         }
 
         foreach (Modelo::query()->select('id_modelo', 'id_marca', 'nombre')->get() as $m) {
@@ -207,16 +220,32 @@ class SigaCorrespondenceResolver
         return $id;
     }
 
-    public function resolverMarca(?string $marcaSiga, string $codigoSigaActivo): ?int
+    /**
+     * Marca por el código de marca del SIGA ("TIPO_MARCA-MARCA"), según
+     * siga_marca. Un código nuevo queda como pendiente MARCA (valor: nombre de
+     * la marca; contexto: su código); al resolverlo se enlaza en esa tabla.
+     * Sin código (no debería pasar) se busca por nombre, como antes.
+     */
+    public function resolverMarca(mixed $tipoMarca, mixed $marca, ?string $marcaSiga, string $codigoSigaActivo): ?int
     {
-        if ($this->esSinDato($marcaSiga)) {
+        $codigo = SigaMarca::codigo($tipoMarca, $marca);
+        if ($this->esSinDato($marcaSiga) || ($codigo !== null && isset($this->codigosSinMarca[$codigo]))) {
             return null;
         }
 
-        $id = $this->marcaByNombre[self::normalizar($marcaSiga)]
-            ?? $this->alias('MARCA', $marcaSiga);
+        if ($codigo === null) {
+            $id = $this->marcaByNombre[self::normalizar($marcaSiga)] ?? $this->alias('MARCA', $marcaSiga);
+            if ($id === null) {
+                $this->registrarPendiente('MARCA', $marcaSiga, null, $codigoSigaActivo);
+            }
+
+            return $id;
+        }
+
+        $valor = blank($marcaSiga) ? $codigo : trim($marcaSiga);
+        $id = $this->marcaByCodigo[$codigo] ?? $this->alias('MARCA', $valor, $codigo);
         if ($id === null) {
-            $this->registrarPendiente('MARCA', $marcaSiga, null, $codigoSigaActivo);
+            $this->registrarPendiente('MARCA', $valor, $codigo, $codigoSigaActivo);
         }
 
         return $id;

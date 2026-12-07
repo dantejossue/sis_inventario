@@ -10,6 +10,7 @@ use App\Models\Dependencia;
 use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\SigaFamiliaCategoria;
+use App\Models\SigaMarca;
 use App\Models\SigaPendiente;
 use App\Models\Ubicacion;
 use App\Services\Siga\SigaCorrespondenceResolver;
@@ -232,13 +233,7 @@ class SigaPendienteController extends Controller
 
         $anterior = ['estado' => $pendiente->estado, 'id_destino_resuelto' => $pendiente->id_destino_resuelto];
 
-        // La familia deja de tener la categoría que se le dio al resolver.
-        if ($pendiente->tipo === 'CATEGORIA' && SigaFamiliaCategoria::esCodigo($pendiente->contexto)
-            && $pendiente->id_destino_resuelto !== null) {
-            SigaFamiliaCategoria::where('codigo_familia', $pendiente->contexto)
-                ->where('id_categoria', $pendiente->id_destino_resuelto)
-                ->update(['id_categoria' => null]);
-        }
+        $this->desenlazarCodigoSiga($pendiente);
 
         $pendiente->update([
             'estado'              => 'PENDIENTE',
@@ -286,26 +281,50 @@ class SigaPendienteController extends Controller
             ['estado' => 'RESUELTO', 'tipo' => $pendiente->tipo, 'id_destino' => $idDestino],
             "{$motivo} — {$pendiente->tipo}: {$pendiente->valor_origen}");
 
-        $this->enlazarFamilia($pendiente, $idDestino);
+        $this->enlazarCodigoSiga($pendiente, $idDestino);
     }
 
     /**
-     * Un pendiente CATEGORIA trae en `contexto` el código de familia del SIGA:
-     * resolverlo enlaza esa familia a la categoría (siga_familia_categoria),
-     * que es lo que siga:sync consulta primero.
+     * Un pendiente CATEGORIA trae en `contexto` el código de familia del SIGA y
+     * uno MARCA, el código de marca: resolverlo enlaza ese código a la fila de
+     * GAPTI (siga_familia_categoria / siga_marca), que es lo que siga:sync
+     * consulta primero.
      */
-    private function enlazarFamilia(SigaPendiente $pendiente, int $idCategoria): void
+    private function enlazarCodigoSiga(SigaPendiente $pendiente, int $idDestino): void
     {
-        if ($pendiente->tipo !== 'CATEGORIA' || ! SigaFamiliaCategoria::esCodigo($pendiente->contexto)) {
+        if ($pendiente->tipo === 'CATEGORIA' && SigaFamiliaCategoria::esCodigo($pendiente->contexto)) {
+            [$grupo, $familia] = explode('-', $pendiente->contexto);
+            SigaFamiliaCategoria::updateOrCreate(
+                ['codigo_familia' => $pendiente->contexto],
+                ['grupo_bien' => $grupo, 'familia_bien' => $familia,
+                 'nombre_familia_siga' => $pendiente->valor_origen, 'id_categoria' => $idDestino],
+            );
+        } elseif ($pendiente->tipo === 'MARCA' && SigaMarca::esCodigo($pendiente->contexto)) {
+            [$tipo, $marca] = explode('-', $pendiente->contexto);
+            SigaMarca::updateOrCreate(
+                ['codigo_marca' => $pendiente->contexto],
+                ['tipo_marca' => $tipo, 'marca' => (int) $marca, 'sin_dato' => false,
+                 'nombre_marca_siga' => $pendiente->valor_origen, 'id_marca' => $idDestino],
+            );
+        }
+    }
+
+    /** Al reabrir, el código deja de apuntar a la fila que se le dio al resolver. */
+    private function desenlazarCodigoSiga(SigaPendiente $pendiente): void
+    {
+        if ($pendiente->id_destino_resuelto === null) {
             return;
         }
 
-        [$grupo, $familia] = explode('-', $pendiente->contexto);
-        SigaFamiliaCategoria::updateOrCreate(
-            ['codigo_familia' => $pendiente->contexto],
-            ['grupo_bien' => $grupo, 'familia_bien' => $familia,
-             'nombre_familia_siga' => $pendiente->valor_origen, 'id_categoria' => $idCategoria],
-        );
+        if ($pendiente->tipo === 'CATEGORIA' && SigaFamiliaCategoria::esCodigo($pendiente->contexto)) {
+            SigaFamiliaCategoria::where('codigo_familia', $pendiente->contexto)
+                ->where('id_categoria', $pendiente->id_destino_resuelto)
+                ->update(['id_categoria' => null]);
+        } elseif ($pendiente->tipo === 'MARCA' && SigaMarca::esCodigo($pendiente->contexto)) {
+            SigaMarca::where('codigo_marca', $pendiente->contexto)
+                ->where('id_marca', $pendiente->id_destino_resuelto)
+                ->update(['id_marca' => null]);
+        }
     }
 
     /** Código SIGA del ambiente si el pendiente es de ubicación en el formato por código. */
