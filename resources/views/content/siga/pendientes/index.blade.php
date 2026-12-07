@@ -39,6 +39,7 @@
         <ul class="small text-muted mt-2 mb-0 ps-3">
           <li><strong>Categoría y marca</strong> se reconocen por el <em>código</em> del SIGA (familia y marca). Si aparece un código nuevo, elige a qué categoría o marca de GAPTI corresponde, o créala.</li>
           <li><strong>Cambió de nombre en el SIGA:</strong> el código ya estaba enlazado y el bien sigue recibiendo la misma categoría o marca; solo te avisamos. Al aceptar, se guarda el nombre nuevo del SIGA. El nombre en GAPTI no cambia: si quieres cambiarlo, hazlo en Catálogos.</li>
+          <li><strong>Su destino está desactivado:</strong> el valor estaba enlazado a una categoría, marca o modelo que luego se desactivó en Catálogos. Como en el formulario de activos, no se asigna a los bienes que lleguen; asócialo a otra fila o reactiva esa. Los bienes que ya la tienen no cambian.</li>
           <li><strong>Modelo:</strong> el SIGA no tiene código de modelo, solo texto. Un texto nuevo se asocia a un modelo existente de esa marca (queda como otra forma de escribirlo) o se crea.</li>
           <li><strong>Colaborador:</strong> se busca por DNI.</li>
           <li><strong>Ignorar:</strong> deja de pedirlo y los bienes quedan sin ese dato. <strong>Reabrir:</strong> deshace lo resuelto o ignorado.</li>
@@ -161,6 +162,12 @@
               <td><span class="badge bg-label-{{ $tipoBadge[$p->tipo] ?? 'secondary' }}">{{ $p->tipoLabel() }}</span></td>
               <td style="max-width: 320px">
                 <span class="fw-semibold">{{ $p->valor_origen }}</span>
+                @isset($inactivos[$p->id_pendiente])
+                  <span class="badge bg-label-danger d-block mt-1 text-wrap text-start">Su destino está desactivado</span>
+                  <small class="text-muted d-block">
+                    «{{ $inactivos[$p->id_pendiente] }}» se desactivó en Catálogos. Asocia este valor a otra fila o reactiva esa.
+                  </small>
+                @endisset
                 @isset($renombres[$p->id_pendiente])
                   <span class="badge bg-label-warning d-block mt-1 text-wrap text-start">Cambió de nombre en el SIGA</span>
                   <small class="text-muted d-block">

@@ -59,6 +59,13 @@ class SigaCorrespondenceResolver
     /** Alias manuales de ubicación por código SIGA (contexto "TIPO-COD") => id_ubicacion. */
     private array $aliasUbicacionByCodigo = [];
 
+    /**
+     * Filas desactivadas en Catálogos: 'CATEGORIA' / 'MARCA' / 'MODELO' => [id => true].
+     * Igual que en el formulario de activos, no se asignan a bienes; el código
+     * del SIGA que apunta a una queda pendiente hasta asociarlo a otra o reactivarla.
+     */
+    private array $inactivos = ['CATEGORIA' => [], 'MARCA' => [], 'MODELO' => []];
+
     /** Claves (claveAlias) de los pendientes que se vieron en esta corrida. */
     private array $pendientesVistos = [];
 
@@ -69,6 +76,16 @@ class SigaCorrespondenceResolver
 
     private function precargarCaches(): void
     {
+        foreach ([
+            'CATEGORIA' => CategoriaActivo::query()->select('id_categoria as id'),
+            'MARCA'     => Marca::query()->select('id_marca as id'),
+            'MODELO'    => Modelo::query()->select('id_modelo as id'),
+        ] as $tipo => $query) {
+            foreach ($query->where('estado', '<>', 'ACTIVO')->pluck('id') as $id) {
+                $this->inactivos[$tipo][$id] = true;
+            }
+        }
+
         foreach (SigaFamiliaCategoria::query()->select('codigo_familia', 'id_categoria', 'nombre_familia_siga')->get() as $f) {
             $this->categoriaByFamilia[$f->codigo_familia] = $f->id_categoria;
             $this->nombreFamiliaSiga[$f->codigo_familia] = $f->nombre_familia_siga;
@@ -188,6 +205,21 @@ class SigaCorrespondenceResolver
         return $this->marcaByModelo[$idModelo] ?? null;
     }
 
+    /**
+     * Una fila desactivada no se asigna: queda pendiente (el mismo que se usó
+     * para enlazarla, si existía, se reabre) y el bien entra sin ese dato.
+     */
+    private function descartarInactivo(string $tipo, ?int $id, string $valor, ?string $contexto, string $codigoSigaActivo): ?int
+    {
+        if ($id === null || ! isset($this->inactivos[$tipo][$id])) {
+            return $id;
+        }
+
+        $this->registrarPendiente($tipo, $valor, $contexto, $codigoSigaActivo);
+
+        return null;
+    }
+
     private function claveAlias(string $tipo, string $valorOrigen, ?string $contexto): string
     {
         return $tipo . '|' . self::normalizar($valorOrigen) . '|' . ($contexto ?? '');
@@ -226,6 +258,9 @@ class SigaCorrespondenceResolver
         $valor = blank($nombreFamilia) ? $codigo : trim($nombreFamilia);
         $id = $this->categoriaByFamilia[$codigo] ?? null;
         if ($id !== null) {
+            if (isset($this->inactivos['CATEGORIA'][$id])) {
+                return $this->descartarInactivo('CATEGORIA', $id, $valor, $codigo, $codigoSigaActivo);
+            }
             $this->avisarCambioDeNombre('CATEGORIA', $valor, $this->nombreFamiliaSiga[$codigo] ?? null, $codigo, $codigoSigaActivo);
 
             return $id;
@@ -236,7 +271,7 @@ class SigaCorrespondenceResolver
             $this->registrarPendiente('CATEGORIA', $valor, $codigo, $codigoSigaActivo);
         }
 
-        return $id;
+        return $this->descartarInactivo('CATEGORIA', $id, $valor, $codigo, $codigoSigaActivo);
     }
 
     /**
@@ -258,12 +293,15 @@ class SigaCorrespondenceResolver
                 $this->registrarPendiente('MARCA', $marcaSiga, null, $codigoSigaActivo);
             }
 
-            return $id;
+            return $this->descartarInactivo('MARCA', $id, $marcaSiga, null, $codigoSigaActivo);
         }
 
         $valor = blank($marcaSiga) ? $codigo : trim($marcaSiga);
         $id = $this->marcaByCodigo[$codigo] ?? null;
         if ($id !== null) {
+            if (isset($this->inactivos['MARCA'][$id])) {
+                return $this->descartarInactivo('MARCA', $id, $valor, $codigo, $codigoSigaActivo);
+            }
             $this->avisarCambioDeNombre('MARCA', $valor, $this->nombreMarcaSiga[$codigo] ?? null, $codigo, $codigoSigaActivo);
 
             return $id;
@@ -274,7 +312,7 @@ class SigaCorrespondenceResolver
             $this->registrarPendiente('MARCA', $valor, $codigo, $codigoSigaActivo);
         }
 
-        return $id;
+        return $this->descartarInactivo('MARCA', $id, $valor, $codigo, $codigoSigaActivo);
     }
 
     /**
@@ -314,7 +352,11 @@ class SigaCorrespondenceResolver
             return null;
         }
 
-        return $this->marcaDelModelo($id) === $idMarca ? $id : null;
+        if ($this->marcaDelModelo($id) !== $idMarca) {
+            return null;
+        }
+
+        return $this->descartarInactivo('MODELO', $id, $modeloSiga, (string) $idMarca, $codigoSigaActivo);
     }
 
     public function resolverColaborador(?string $empleadoFinal, string $codigoSigaActivo): ?int

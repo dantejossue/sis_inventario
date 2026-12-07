@@ -89,7 +89,8 @@ class SigaPendienteController extends Controller
         }
 
         // Códigos ya enlazados que el SIGA ahora nombra distinto.
-        $renombres = $this->renombres($filas->where('estado', 'PENDIENTE'));
+        $inactivos = $this->destinosInactivos($filas->where('estado', 'PENDIENTE'));
+        $renombres = array_diff_key($this->renombres($filas->where('estado', 'PENDIENTE')), $inactivos);
 
         // Enlace al último activo donde se vio (si ya existe en GAPTI).
         $activosPorCodigo = Activo::whereIn('codigo_siga', $filas->pluck('codigo_siga_activo')->filter())
@@ -110,7 +111,7 @@ class SigaPendienteController extends Controller
 
         return view('content.siga.pendientes.index', compact(
             'pendientes', 'conteos', 'pendientesPorTipo', 'tipo', 'estado', 'buscar',
-            'marcasContexto', 'destinos', 'renombres', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado', 'rechazoEspejo', 'familiasFuera',
+            'marcasContexto', 'destinos', 'renombres', 'inactivos', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado', 'rechazoEspejo', 'familiasFuera',
             'categorias', 'iconosCategoria', 'tiposColaborador'
         ));
     }
@@ -294,6 +295,66 @@ class SigaPendienteController extends Controller
         return response()->json(['success' => true, 'message' => 'Valor reabierto como pendiente.']);
     }
 
+    /**
+     * Pendientes abiertos porque su código del SIGA apunta a una categoría,
+     * marca o modelo desactivado en Catálogos (siga:sync no lo asigna):
+     * id_pendiente => nombre de la fila desactivada.
+     */
+    private function destinosInactivos($pendientes): array
+    {
+        $porTipo = fn (string $tipo) => $pendientes->where('tipo', $tipo);
+        $inactivas = fn (string $modelo, string $pk) => $modelo::where('estado', '<>', 'ACTIVO')->pluck('nombre', $pk);
+
+        $resultado = [];
+
+        if ($porTipo('CATEGORIA')->isNotEmpty()) {
+            $categorias = $inactivas(CategoriaActivo::class, 'id_categoria');
+            $enlaces = SigaFamiliaCategoria::whereIn('codigo_familia', $porTipo('CATEGORIA')->pluck('contexto')->filter())
+                ->whereIn('id_categoria', $categorias->keys())->pluck('id_categoria', 'codigo_familia');
+            foreach ($porTipo('CATEGORIA') as $p) {
+                if (isset($enlaces[$p->contexto])) {
+                    $resultado[$p->id_pendiente] = $categorias[$enlaces[$p->contexto]];
+                }
+            }
+        }
+
+        if ($porTipo('MARCA')->isNotEmpty()) {
+            $marcas = $inactivas(Marca::class, 'id_marca');
+            $enlaces = SigaMarca::whereIn('codigo_marca', $porTipo('MARCA')->pluck('contexto')->filter())
+                ->whereIn('id_marca', $marcas->keys())->pluck('id_marca', 'codigo_marca');
+            $porNombre = $marcas->mapWithKeys(fn ($nombre) => [SigaCorrespondenceResolver::normalizar($nombre) => $nombre]);
+            foreach ($porTipo('MARCA') as $p) {
+                $nombre = $p->contexto !== null
+                    ? (isset($enlaces[$p->contexto]) ? $marcas[$enlaces[$p->contexto]] : null)
+                    : ($porNombre[SigaCorrespondenceResolver::normalizar($p->valor_origen)] ?? null);
+                if ($nombre !== null) {
+                    $resultado[$p->id_pendiente] = $nombre;
+                }
+            }
+        }
+
+        if ($porTipo('MODELO')->isNotEmpty()) {
+            $modelos = Modelo::where('estado', '<>', 'ACTIVO')
+                ->whereIn('id_marca', $porTipo('MODELO')->pluck('contexto')->filter(fn ($c) => ctype_digit((string) $c)))
+                ->get(['id_modelo', 'id_marca', 'nombre']);
+            $enlaces = SigaModelo::whereIn('id_modelo', $modelos->pluck('id_modelo'))->get(['id_marca', 'clave', 'id_modelo'])
+                ->mapWithKeys(fn ($e) => [$e->id_marca . '|' . $e->clave => $e->id_modelo]);
+            $porId = $modelos->keyBy('id_modelo');
+            $porNombre = $modelos->mapWithKeys(fn ($m) => [$m->id_marca . '|' . SigaCorrespondenceResolver::normalizar($m->nombre) => $m->nombre]);
+            foreach ($porTipo('MODELO') as $p) {
+                $idEnlazado = $enlaces[$p->contexto . '|' . SigaModelo::clave($p->valor_origen)] ?? null;
+                $nombre = $idEnlazado !== null
+                    ? $porId[$idEnlazado]->nombre
+                    : ($porNombre[$p->contexto . '|' . SigaCorrespondenceResolver::normalizar($p->valor_origen)] ?? null);
+                if ($nombre !== null) {
+                    $resultado[$p->id_pendiente] = $nombre;
+                }
+            }
+        }
+
+        return $resultado;
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────
 
     /** Los pendientes de ubicación que quedaron de antes de la F4 no se gestionan aquí. */
@@ -400,6 +461,8 @@ class SigaPendienteController extends Controller
 
         return DB::table($tabla)
             ->select("{$pk} as id", $texto)
+            // Como en el formulario de activos, una fila desactivada no se ofrece.
+            ->when(in_array($pendiente->tipo, ['CATEGORIA', 'MARCA', 'MODELO'], true), fn ($q) => $q->where('estado', 'ACTIVO'))
             ->when($columnaContexto && $pendiente->contexto !== null,
                 fn ($q) => $q->where($columnaContexto, (int) $pendiente->contexto))
             ->orderBy($pendiente->tipo === 'COLABORADOR' ? 'per_apepat' : $columnaTexto);
