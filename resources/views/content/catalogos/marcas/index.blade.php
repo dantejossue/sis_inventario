@@ -70,6 +70,7 @@
                 <th class="fw-bold">Categoría sugerida</th>
                 <th class="fw-bold">Nombre del Modelo</th>
                 <th class="fw-bold">Descripción</th>
+                <th class="fw-bold">Textos SIGA</th>
                 <th class="fw-bold">Estado</th>
                 <th class="fw-bold">Acciones</th>
               </tr>

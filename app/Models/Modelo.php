@@ -26,6 +26,12 @@ class Modelo extends Model
         return $this->belongsTo(CategoriaActivo::class, 'id_categoria', 'id_categoria');
     }
 
+    /** Textos de modelo del SIGA que siga:sync reconoce como este modelo. */
+    public function textosSiga()
+    {
+        return $this->hasMany(SigaModelo::class, 'id_modelo', 'id_modelo')->orderBy('texto_siga');
+    }
+
     public function activos()
     {
         return $this->hasMany(Activo::class, 'id_modelo', 'id_modelo');

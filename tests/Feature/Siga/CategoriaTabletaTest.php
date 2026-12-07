@@ -64,6 +64,7 @@ class CategoriaTabletaTest extends TestCase
     public function test_un_activo_existente_sin_categoria_la_recibe_con_su_ficha_al_enlazar_su_familia(): void
     {
         // Como estaban los 28: la categoría no existía al crearlos (la familia queda sin categoría).
+        DB::table('modelo')->where('id_categoria', $this->idTableta())->update(['id_categoria' => null]);
         DB::table('categoria_activo')->where('nombre', 'Tableta')->delete();
         $this->assertNull(DB::table('siga_familia_categoria')->where('codigo_familia', '74-9493')->value('id_categoria'));
         $fila = $this->filaTableta(['estado_actual' => 'N']); // DISPONIBLE

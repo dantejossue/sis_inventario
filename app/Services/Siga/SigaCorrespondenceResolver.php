@@ -8,6 +8,7 @@ use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\SigaFamiliaCategoria;
 use App\Models\SigaMarca;
+use App\Models\SigaModelo;
 use App\Models\Sede_Dependencia;
 use App\Models\Ubicacion;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,8 @@ class SigaCorrespondenceResolver
     /** Códigos que el SIGA usa para "sin marca" (S/M, SIN MARCA). */
     private array $codigosSinMarca = [];
     private array $modeloByMarcaYNombre = [];
+    /** "id_marca|texto del SIGA normalizado" => id_modelo (equivalencias de siga_modelo). */
+    private array $modeloBySigaTexto = [];
     /** id_modelo => id_marca: un modelo solo vale para un activo de su marca. */
     private array $marcaByModelo = [];
     private array $colaboradorByDocumento = [];
@@ -69,6 +72,10 @@ class SigaCorrespondenceResolver
 
         foreach (Marca::query()->select('id_marca', 'nombre')->get() as $m) {
             $this->marcaByNombre[$this->normalizar($m->nombre)] = $m->id_marca;
+        }
+
+        foreach (SigaModelo::query()->whereNotNull('id_modelo')->select('id_marca', 'clave', 'id_modelo')->get() as $e) {
+            $this->modeloBySigaTexto[$e->id_marca . '|' . $e->clave] = $e->id_modelo;
         }
 
         foreach (SigaMarca::query()->select('codigo_marca', 'id_marca', 'sin_dato')->get() as $m) {
@@ -253,7 +260,9 @@ class SigaCorrespondenceResolver
 
     /**
      * El modelo es opcional y la marca es un dato propio del activo: sin
-     * marca, o con un modelo vacío / "S/M", no hay modelo. Un modelo que no se
+     * marca, o con un modelo vacío / "S/M", no hay modelo. Se busca primero la
+     * equivalencia del texto del SIGA (siga_modelo), luego un modelo de la marca
+     * con ese mismo nombre y luego un alias. Un modelo que no se
      * encuentra queda como pendiente (contexto = id_marca) y el activo, sin
      * modelo. Solo se devuelve un modelo de esa marca: un alias resuelto a
      * mano hacia un modelo de otra marca no se aplica.
@@ -264,7 +273,9 @@ class SigaCorrespondenceResolver
             return null;
         }
 
-        $id = $this->modeloByMarcaYNombre[$idMarca . '|' . self::normalizar($modeloSiga)]
+        $clave = $idMarca . '|' . self::normalizar($modeloSiga);
+        $id = $this->modeloBySigaTexto[$clave]
+            ?? $this->modeloByMarcaYNombre[$clave]
             ?? $this->alias('MODELO', $modeloSiga, (string) $idMarca);
         if ($id === null) {
             $this->registrarPendiente('MODELO', $modeloSiga, (string) $idMarca, $codigoSigaActivo);

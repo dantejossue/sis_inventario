@@ -17,7 +17,7 @@ class MarcaController extends Controller
             ->get();
         $categorias = CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get();
 
-        $modelos = Modelo::with('marca', 'categoriaActivo')->get()->map(function ($m) {
+        $modelos = Modelo::with('marca', 'categoriaActivo', 'textosSiga:id_modelo,texto_siga')->get()->map(function ($m) {
             $arr = $m->toArray();
             $arr['marca_nombre']    = $m->marca->nombre;
             $arr['categoria_nombre'] = $m->categoriaActivo?->nombre ?? '—';

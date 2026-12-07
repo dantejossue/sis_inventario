@@ -111,6 +111,20 @@ $(function () {
         render: d => d ?? '<span class="text-muted">—</span>'
       },
       {
+        // Solo lectura: cómo escribe el SIGA este modelo; se agregan al resolver un pendiente MODELO.
+        data: 'textos_siga',
+        defaultContent: '',
+        render: (textos, type) => {
+          const lista = textos || [];
+          if (type !== 'display') return lista.map(t => t.texto_siga).join(' ');
+          if (!lista.length) return '<span class="text-muted">—</span>';
+          const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const detalle = lista.map(t => esc(t.texto_siga)).join('<br>').replace(/"/g, '&quot;');
+          return `<span class="badge bg-label-secondary" data-bs-toggle="tooltip" data-bs-html="true" title="${detalle}">
+                    ${lista.length} texto${lista.length !== 1 ? 's' : ''}</span>`;
+        }
+      },
+      {
         data: 'estado',
         render: e =>
           e === 'ACTIVO'

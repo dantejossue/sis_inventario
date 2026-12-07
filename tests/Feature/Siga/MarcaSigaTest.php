@@ -118,9 +118,11 @@ class MarcaSigaTest extends TestCase
         $this->assertSame('REGISTRADO', $activo->estado_siga);
     }
 
-    public function test_con_la_marca_gcs_su_bien_queda_registrado_y_el_modelo_pendiente(): void
+    public function test_con_la_marca_gcs_su_bien_queda_registrado_con_su_modelo(): void
     {
         $this->assertTrue(DB::table('marca')->where('nombre', 'GCS')->exists(), 'La migración crea la marca GCS.');
+        $idModelo = DB::table('modelo')->where('id_marca', $this->idMarca('GCS'))->where('nombre', 'PC27I712D1')->value('id_modelo');
+        $this->assertNotNull($idModelo, 'La F3 carga el modelo aprobado.');
 
         $fila = $this->filaEspejo(['familia_bien' => '7868', 'marca_nombre' => 'GCS', 'modelo' => 'PC27I712D1']);
         $this->cargarEspejo($fila);
@@ -128,10 +130,9 @@ class MarcaSigaTest extends TestCase
 
         $activo = $this->activoSiga($fila);
         $this->assertSame($this->idMarca('GCS'), $activo->id_marca);
-        $this->assertNull($activo->id_modelo);
+        $this->assertSame((int) $idModelo, $activo->id_modelo);
         $this->assertSame('REGISTRADO', $activo->estado_siga);
-        $this->assertSame('PC27I712D1', DB::table('siga_pendientes')->where('tipo', 'MODELO')->value('valor_origen'));
-        $this->assertFalse(DB::table('siga_pendientes')->where('tipo', 'MARCA')->exists());
+        $this->assertFalse(DB::table('siga_pendientes')->whereIn('tipo', ['MARCA', 'MODELO'])->exists());
     }
 
     public function test_un_modelo_puesto_a_mano_no_se_pisa(): void

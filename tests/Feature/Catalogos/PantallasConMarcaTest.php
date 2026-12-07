@@ -79,7 +79,7 @@ class PantallasConMarcaTest extends TestCase
         $this->putJson(route('modelos.update', $idProdesk), [
             'id_marca' => $this->idMarca('HP'),
             'id_categoria' => $this->idCategoria('CPU'),
-            'nombre' => 'PRODESK 400 G7',
+            'nombre' => 'PRODESK 400 PRUEBA',
         ])->assertOk();
     }
 }

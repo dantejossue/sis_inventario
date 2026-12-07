@@ -11,6 +11,7 @@ use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\SigaFamiliaCategoria;
 use App\Models\SigaMarca;
+use App\Models\SigaModelo;
 use App\Models\SigaPendiente;
 use App\Models\Ubicacion;
 use App\Services\Siga\SigaCorrespondenceResolver;
@@ -285,10 +286,10 @@ class SigaPendienteController extends Controller
     }
 
     /**
-     * Un pendiente CATEGORIA trae en `contexto` el código de familia del SIGA y
-     * uno MARCA, el código de marca: resolverlo enlaza ese código a la fila de
-     * GAPTI (siga_familia_categoria / siga_marca), que es lo que siga:sync
-     * consulta primero.
+     * Un pendiente CATEGORIA trae en `contexto` el código de familia del SIGA,
+     * uno MARCA el código de marca y uno MODELO el id de la marca: resolverlo
+     * enlaza ese código o texto a la fila de GAPTI (siga_familia_categoria,
+     * siga_marca, siga_modelo), que es lo que siga:sync consulta primero.
      */
     private function enlazarCodigoSiga(SigaPendiente $pendiente, int $idDestino): void
     {
@@ -298,6 +299,11 @@ class SigaPendienteController extends Controller
                 ['codigo_familia' => $pendiente->contexto],
                 ['grupo_bien' => $grupo, 'familia_bien' => $familia,
                  'nombre_familia_siga' => $pendiente->valor_origen, 'id_categoria' => $idDestino],
+            );
+        } elseif ($pendiente->tipo === 'MODELO' && ctype_digit((string) $pendiente->contexto)) {
+            SigaModelo::updateOrCreate(
+                ['id_marca' => (int) $pendiente->contexto, 'clave' => SigaModelo::clave($pendiente->valor_origen)],
+                ['texto_siga' => $pendiente->valor_origen, 'id_modelo' => $idDestino],
             );
         } elseif ($pendiente->tipo === 'MARCA' && SigaMarca::esCodigo($pendiente->contexto)) {
             [$tipo, $marca] = explode('-', $pendiente->contexto);
@@ -320,6 +326,11 @@ class SigaPendienteController extends Controller
             SigaFamiliaCategoria::where('codigo_familia', $pendiente->contexto)
                 ->where('id_categoria', $pendiente->id_destino_resuelto)
                 ->update(['id_categoria' => null]);
+        } elseif ($pendiente->tipo === 'MODELO' && ctype_digit((string) $pendiente->contexto)) {
+            SigaModelo::where('id_marca', (int) $pendiente->contexto)
+                ->where('clave', SigaModelo::clave($pendiente->valor_origen))
+                ->where('id_modelo', $pendiente->id_destino_resuelto)
+                ->update(['id_modelo' => null]);
         } elseif ($pendiente->tipo === 'MARCA' && SigaMarca::esCodigo($pendiente->contexto)) {
             SigaMarca::where('codigo_marca', $pendiente->contexto)
                 ->where('id_marca', $pendiente->id_destino_resuelto)
