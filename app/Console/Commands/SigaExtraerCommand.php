@@ -45,6 +45,15 @@ class SigaExtraerCommand extends Command
             $this->warn('La copia estaba por debajo del umbral y se aceptó por --forzar-umbral (quedó registrado en el log).');
         }
 
+        if ($resultado['familias_nuevas'] === null) {
+            $this->warn('No se pudo revisar si hay familias nuevas fuera del filtro TI (detalle en el log).');
+        } elseif ($resultado['familias_nuevas']) {
+            $this->warn('SIGA tiene familias nuevas fuera del filtro TI; revísalas (también se avisa en Pendientes):');
+            foreach ($resultado['familias_nuevas'] as $f) {
+                $this->line("  {$f['codigo']}  {$f['ejemplo_item']}  ({$f['bienes']} bienes)");
+            }
+        }
+
         $this->info('Extracción completada.');
 
         return self::SUCCESS;

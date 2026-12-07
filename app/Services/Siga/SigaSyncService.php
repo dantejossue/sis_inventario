@@ -49,6 +49,17 @@ class SigaSyncService
         'situacion_actual' => 'situacion_actual_siga',
     ];
 
+    /**
+     * Catálogos: los lleva GAPTI y la sincronización solo completa vacíos. Si
+     * SIGA cambia uno en un bien ya registrado y no coincide con GAPTI, se
+     * avisa (snapshot.aviso_catalogo) sin tocar el bien.
+     */
+    public const CAMPOS_CATALOGO = [
+        'id_categoria' => 'id_categoria_siga',
+        'id_marca' => 'id_marca_siga',
+        'id_modelo' => 'id_modelo_siga',
+    ];
+
     private const MOTIVO_HISTORIAL = 'Sincronización SIGA (siga:sync)';
 
     private SigaCorrespondenceResolver $resolver;
@@ -251,6 +262,10 @@ class SigaSyncService
             'situacion_actual_siga' => SigaReglas::situacion($fila),
             // Solo referencia: la sede del bien en SIGA no resuelve la ubicación ni se concilia.
             'id_sede_siga' => $this->resolver->resolverSede($fila->sede, $fila->pliego),
+            // Solo referencia: lo que GAPTI reconoce del catálogo de SIGA (aviso H1).
+            'id_categoria_siga' => $idCategoria,
+            'id_marca_siga' => $idMarca,
+            'id_modelo_siga' => $idModelo,
         ];
 
         if ($activo === null) {
@@ -259,7 +274,7 @@ class SigaSyncService
             }
 
             $activo = $this->crearActivo($fila, $codigoSiga, $codigoPatrimonial, $idCategoria, $idMarca, $idModelo, $idResponsable, $snapshotNuevo);
-            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo, $datos, $hash, null);
+            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotNuevo + ['aviso_catalogo' => null], $datos, $hash, null);
             $this->activosNuevos++;
 
             return;
@@ -270,7 +285,7 @@ class SigaSyncService
 
         // Un activo dado de baja lógica en GAPTI no se toca; solo se refresca su snapshot.
         if ($activo->trashed()) {
-            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotAGuardar, $datos, $hash, $snapshotAnterior);
+            $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotAGuardar + ['aviso_catalogo' => null], $datos, $hash, $snapshotAnterior);
 
             return;
         }
@@ -278,7 +293,37 @@ class SigaSyncService
         // La conciliación ve el NULL tal cual ("SIGA no trae dato resoluble");
         // el snapshot, en cambio, guarda la línea base conservada.
         $this->reconciliar($activo, $snapshotAnterior, $snapshotNuevo, $idCategoria, $idMarca, $idModelo, $fila);
+        $snapshotAGuardar['aviso_catalogo'] = $this->avisoCatalogo($activo, $snapshotAnterior, $snapshotAGuardar);
         $this->guardarSnapshot($activo->id_activo, $codigoSiga, $snapshotAGuardar, $datos, $hash, $snapshotAnterior);
+    }
+
+    /**
+     * H1: campos de catálogo que SIGA cambió en un bien ya registrado y que no
+     * coinciden con GAPTI. Un aviso se mantiene hasta que GAPTI coincida con
+     * SIGA o alguien lo marque como revisado en la ficha. Sin valor anterior
+     * (bien recién vinculado o snapshot previo a H1) solo se fija la línea
+     * base: una diferencia que ya existía no es un cambio del SIGA.
+     *
+     * @return ?string JSON con la lista de campos, o null si no hay aviso
+     */
+    private function avisoCatalogo(Activo $activo, ?object $anterior, array $snapshot): ?string
+    {
+        $avisados = json_decode($anterior->aviso_catalogo ?? 'null', true) ?? [];
+        $campos = [];
+
+        foreach (self::CAMPOS_CATALOGO as $campoGapti => $campoSiga) {
+            $siga = $snapshot[$campoSiga];
+            if ($siga === null || $activo->{$campoGapti} == $siga) {
+                continue;
+            }
+
+            $antes = $anterior->{$campoSiga} ?? null;
+            if (in_array($campoGapti, $avisados, true) || ($antes !== null && $antes != $siga)) {
+                $campos[] = $campoGapti;
+            }
+        }
+
+        return $campos === [] ? null : json_encode($campos);
     }
 
     /**
@@ -355,7 +400,7 @@ class SigaSyncService
      * queda como pendiente MODELO, pero no deja el activo en OBSERVADO.
      * Un activo dado de baja no entra en esa lista de trabajo: ya no existe.
      */
-    private function estadoCatalogos(?int $idCategoria, ?int $idMarca, ?string $situacion): string
+    public static function estadoCatalogos(?int $idCategoria, ?int $idMarca, ?string $situacion): string
     {
         if ($situacion === 'DADO_DE_BAJA') {
             return 'REGISTRADO';
@@ -537,11 +582,7 @@ class SigaSyncService
         if ($anterior !== null
             && $anterior->hash_siga === $hash
             && $anterior->codigo_siga === $codigoSiga
-            && $anterior->id_ubicacion_siga == $snapshot['id_ubicacion_siga']
-            && $anterior->id_responsable_siga == $snapshot['id_responsable_siga']
-            && $anterior->id_sede_siga == $snapshot['id_sede_siga']
-            && $anterior->condicion_actual_siga === $snapshot['condicion_actual_siga']
-            && $anterior->situacion_actual_siga === $snapshot['situacion_actual_siga']) {
+            && $this->mismosValores($anterior, $snapshot)) {
             return;
         }
 
@@ -555,5 +596,18 @@ class SigaSyncService
         $anterior === null
             ? DB::table('siga_asset_snapshots')->insert($valores + ['id_activo' => $idActivo])
             : DB::table('siga_asset_snapshots')->where('id_activo', $idActivo)->update($valores);
+    }
+
+    /** Los valores resueltos del snapshot ya guardado son los mismos (null distinto de cualquier valor). */
+    private function mismosValores(object $anterior, array $snapshot): bool
+    {
+        foreach ($snapshot as $campo => $valor) {
+            $antes = $anterior->{$campo} ?? null;
+            if (($antes === null) !== ($valor === null) || $antes != $valor) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

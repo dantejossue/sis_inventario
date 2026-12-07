@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\dashboard\Analytics;
 use App\Http\Controllers\authentications\LoginBasic;
 use App\Http\Controllers\ColaboradorController;
+use App\Http\Controllers\ConflictoSigaController;
 use App\Http\Controllers\DependenciaController;
 use App\Http\Controllers\DocumentoAdjuntoController;
 use App\Http\Controllers\RolController;
@@ -129,6 +130,11 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
     Route::delete('/activos/{id}', [ActivoController::class, 'destroy'])->name('activos.destroy');
 
     Route::get('/activos/{id}/ver', [ActivoController::class, 'show'])->name('activos.ver');
+    // Conflicto con SIGA (PENDIENTE_ACTUALIZACION): tomar lo del SIGA o mantener GAPTI
+    Route::post('/activos/{id}/siga/tomar', [ConflictoSigaController::class, 'tomarSiga'])->name('activos.siga.tomar');
+    Route::post('/activos/{id}/siga/mantener', [ConflictoSigaController::class, 'mantenerGapti'])->name('activos.siga.mantener');
+    // SIGA cambió la categoría, marca o modelo (aviso informativo): marcar como revisado
+    Route::post('/activos/{id}/siga/catalogo-revisado', [ConflictoSigaController::class, 'catalogoRevisado'])->name('activos.siga.catalogoRevisado');
 
     // Exportación del inventario completo a Excel (todas las columnas de detalle)
     Route::get('/activos/exportar/excel', [ActivoController::class, 'exportarExcel'])->name('activos.exportar.excel');

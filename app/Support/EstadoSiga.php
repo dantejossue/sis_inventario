@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Models\Activo;
+use App\Models\CategoriaActivo;
 use App\Models\Colaborador;
+use App\Models\Marca;
+use App\Models\Modelo;
 use App\Models\Ubicacion;
 use App\Services\Siga\SigaSyncService;
 use Carbon\Carbon;
@@ -23,6 +26,13 @@ final class EstadoSiga
         'PENDIENTE_ACTUALIZACION' => 'warning',
         'BAJA_EN_SIGA'            => 'danger',
         'NO_ENCONTRADO_EN_SIGA'   => 'warning',
+    ];
+
+    /** Campo de catálogo => etiqueta, para el aviso de cambios del SIGA (H1). */
+    private const CAMPOS_CATALOGO = [
+        'id_categoria' => 'Categoría',
+        'id_marca'     => 'Marca',
+        'id_modelo'    => 'Modelo',
     ];
 
     /** Campo de GAPTI => etiqueta, para las diferencias de un conflicto. */
@@ -94,9 +104,37 @@ final class EstadoSiga
             }
 
             $diferencias[] = [
+                'clave' => $campoGapti,
                 'campo' => self::CAMPOS[$campoGapti],
                 'gapti' => self::legible($campoGapti, $gapti),
                 'siga'  => self::legible($campoGapti, $siga),
+            ];
+        }
+
+        return $diferencias;
+    }
+
+    /**
+     * H1: categoría, marca o modelo que SIGA cambió en un bien ya registrado y
+     * que no coinciden con GAPTI (snapshot.aviso_catalogo). Solo informativo.
+     *
+     * @return list<array{clave: string, campo: string, gapti: string, siga: string}>
+     */
+    public static function diferenciasCatalogo(Activo $activo, ?object $snapshot): array
+    {
+        $avisados = json_decode($snapshot->aviso_catalogo ?? 'null', true) ?? [];
+        $diferencias = [];
+
+        foreach (SigaSyncService::CAMPOS_CATALOGO as $campoGapti => $campoSiga) {
+            if (! in_array($campoGapti, $avisados, true)) {
+                continue;
+            }
+
+            $diferencias[] = [
+                'clave' => $campoGapti,
+                'campo' => self::CAMPOS_CATALOGO[$campoGapti],
+                'gapti' => self::legible($campoGapti, $activo->{$campoGapti}),
+                'siga'  => self::legible($campoGapti, $snapshot->{$campoSiga}),
             ];
         }
 
@@ -114,6 +152,9 @@ final class EstadoSiga
             'id_responsable_actual' => Colaborador::find($valor)?->nombre_completo ?? "#{$valor}",
             'condicion_actual'      => Activo::CONDICION_LABELS[$valor] ?? (string) $valor,
             'situacion_actual'      => Activo::SITUACION_LABELS[$valor] ?? (string) $valor,
+            'id_categoria'          => CategoriaActivo::whereKey($valor)->value('nombre') ?? "#{$valor}",
+            'id_marca'              => Marca::whereKey($valor)->value('nombre') ?? "#{$valor}",
+            'id_modelo'             => Modelo::whereKey($valor)->value('nombre') ?? "#{$valor}",
             default                 => (string) $valor,
         };
     }

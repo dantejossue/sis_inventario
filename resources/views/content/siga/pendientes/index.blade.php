@@ -40,7 +40,7 @@
           <li><strong>Categoría y marca</strong> se reconocen por el <em>código</em> del SIGA (familia y marca). Si aparece un código nuevo, elige a qué categoría o marca de GAPTI corresponde, o créala.</li>
           <li><strong>Cambió de nombre en el SIGA:</strong> el código ya estaba enlazado y el bien sigue recibiendo la misma categoría o marca; solo te avisamos. Al aceptar, se guarda el nombre nuevo del SIGA. El nombre en GAPTI no cambia: si quieres cambiarlo, hazlo en Catálogos.</li>
           <li><strong>Modelo:</strong> el SIGA no tiene código de modelo, solo texto. Un texto nuevo se asocia a un modelo existente de esa marca (queda como otra forma de escribirlo) o se crea.</li>
-          <li><strong>Colaborador y dependencia:</strong> se buscan por DNI y por nombre de la dependencia.</li>
+          <li><strong>Colaborador:</strong> se busca por DNI.</li>
           <li><strong>Ignorar:</strong> deja de pedirlo y los bienes quedan sin ese dato. <strong>Reabrir:</strong> deshace lo resuelto o ignorado.</li>
           <li>La ubicación del SIGA es solo referencia: la ubicación real la registra TI, así que no genera pendientes.</li>
         </ul>
@@ -65,6 +65,18 @@
               <div class="text-danger mt-1" title="{{ $rechazoEspejo['resumen'] }}">
                 <i class="bx bx-error"></i> La copia de SIGA del {{ \Illuminate\Support\Carbon::parse($rechazoEspejo['fecha'])->format('d/m/Y H:i') }}
                 se rechazó ({{ implode(', ', $rechazoEspejo['reglas']) }}); el espejo quedó como estaba. Detalle en storage/logs/laravel.log.
+              </div>
+            @endif
+            @if ($familiasFuera)
+              <div class="text-warning mt-1" id="avisoFamiliasFuera">
+                <i class="bx bx-error-circle"></i> SIGA tiene {{ count($familiasFuera['familias']) === 1 ? 'una familia nueva' : count($familiasFuera['familias']) . ' familias nuevas' }}
+                que no se copia{{ count($familiasFuera['familias']) === 1 ? '' : 'n' }} porque no está{{ count($familiasFuera['familias']) === 1 ? '' : 'n' }} en el filtro TI.
+                Si es de TI, pide que se agregue al filtro:
+                <ul class="mb-0 ps-3">
+                  @foreach ($familiasFuera['familias'] as $f)
+                    <li>{{ $f['codigo'] }} · {{ $f['ejemplo_item'] ?? 'sin nombre' }} ({{ $f['bienes'] }} {{ $f['bienes'] === 1 ? 'bien' : 'bienes' }})</li>
+                  @endforeach
+                </ul>
               </div>
             @endif
             @if ($espejoDesactualizado)

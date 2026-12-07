@@ -15,6 +15,7 @@ use App\Models\SigaModelo;
 use App\Models\SigaPendiente;
 use App\Services\Siga\SigaCorrespondenceResolver;
 use App\Services\Siga\SigaEspejo;
+use App\Services\Siga\SigaExtractor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -101,6 +102,7 @@ class SigaPendienteController extends Controller
         $espejoDesactualizado = $espejoExtraidoEn && now()->diffInHours($espejoExtraidoEn, true) > 26;
         // Última copia de SIGA rechazada por la validación (se borra con la siguiente aceptada).
         $rechazoEspejo = Cache::get(SigaEspejo::CACHE_ULTIMO_RECHAZO);
+        $familiasFuera = Cache::get(SigaExtractor::CACHE_FAMILIAS_NUEVAS);
 
         $categorias        = CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre']);
         $iconosCategoria   = CategoriaActivo::ICONOS;
@@ -108,7 +110,7 @@ class SigaPendienteController extends Controller
 
         return view('content.siga.pendientes.index', compact(
             'pendientes', 'conteos', 'pendientesPorTipo', 'tipo', 'estado', 'buscar',
-            'marcasContexto', 'destinos', 'renombres', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado', 'rechazoEspejo',
+            'marcasContexto', 'destinos', 'renombres', 'activosPorCodigo', 'ultimaSync', 'espejoExtraidoEn', 'espejoDesactualizado', 'rechazoEspejo', 'familiasFuera',
             'categorias', 'iconosCategoria', 'tiposColaborador'
         ));
     }

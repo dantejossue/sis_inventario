@@ -38,9 +38,14 @@ class ActivoController extends Controller
         $ubicacionesPorId = Ubicacion::get(['id_ubicacion', 'id_ubicacion_padre', 'nombre'])
             ->keyBy('id_ubicacion');
 
+        // H1: bienes a los que SIGA les cambió la categoría, marca o modelo (aviso informativo).
+        $avisoCatalogo = DB::table('siga_asset_snapshots')->whereNotNull('aviso_catalogo')
+            ->pluck('id_activo')->flip();
+
         $activos = Activo::with('marca', 'modelo', 'ubicacion.sede', 'responsable', 'categoria', 'activoTecnico')
             ->get()
-            ->map(fn($a) => static::formatActivo($a, $ubicacionesPorId))
+            ->map(fn($a) => static::formatActivo($a, $ubicacionesPorId)
+                + ['aviso_catalogo_siga' => $avisoCatalogo->has($a->id_activo)])
             ->values();
 
         // Para el modal de movimiento: nombre completo + dependencia (para el

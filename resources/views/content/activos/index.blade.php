@@ -215,6 +215,7 @@
             @foreach (\App\Models\Activo::ESTADO_SIGA_LABELS as $code => $label)
               <option value="{{ $code }}">{{ $label }}</option>
             @endforeach
+            <option value="__CATALOGO__">SIGA cambió categoría, marca o modelo</option>
           </select>
         </div>
 

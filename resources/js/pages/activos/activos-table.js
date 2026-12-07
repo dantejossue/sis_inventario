@@ -110,6 +110,11 @@ $(function () {
             ? `<span class="badge bg-label-${estadoSigaBadge[row.estado_siga] ?? 'secondary'} d-inline-block mt-1" ` +
               `data-bs-toggle="tooltip" title="${escaparAtributo(row.estado_siga_motivo)}">` +
               `SIGA: ${row.estado_siga_nombre}</span>`
+            : '') +
+          // SIGA cambió la categoría, marca o modelo: solo aviso, el detalle está en la ficha.
+          (row.aviso_catalogo_siga
+            ? `<span class="badge bg-label-info d-inline-block mt-1 ms-1" data-bs-toggle="tooltip" ` +
+              `title="El SIGA cambió la categoría, marca o modelo. Revísalo en la ficha.">SIGA: cambió catálogo</span>`
             : '')
       },
       {
@@ -343,7 +348,7 @@ $(function () {
     if (sit === '' && row.situacion_actual === 'DADO_DE_BAJA') return false;
     if (sit && sit !== 'TODAS' && row.situacion_actual !== sit) return false;
     const estadoSiga = $('#filtro-estado-siga').val();
-    if (estadoSiga && row.estado_siga !== estadoSiga) return false;
+    if (estadoSiga === '__CATALOGO__' ? !row.aviso_catalogo_siga : estadoSiga && row.estado_siga !== estadoSiga) return false;
     const con = $('#filtro-condicion').val();
     if (con && row.condicion_actual !== con) return false;
     return true;

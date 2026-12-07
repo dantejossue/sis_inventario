@@ -34,6 +34,7 @@
   $diferenciasSiga = $activo->estado_siga === 'PENDIENTE_ACTUALIZACION' && ($snapshotSiga ?? null)
       ? \App\Support\EstadoSiga::diferencias($activo, $snapshotSiga)
       : [];
+  $cambiosCatalogoSiga = \App\Support\EstadoSiga::diferenciasCatalogo($activo, $snapshotSiga ?? null);
   // $iconoCategoria = [
   //     'LAPTOP' => 'bx-laptop',
   //     'CPU' => 'bx-desktop',
@@ -147,6 +148,12 @@
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
   @endif
+  @if (session('error'))
+    <div class="alert alert-danger alert-dismissible" role="alert">
+      <i class="bx bx-error-circle me-2"></i> {{ session('error') }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  @endif
 
   @php $bajaVigente = $bajas->first(fn($b) => in_array($b->estado, \App\Models\BajaActivo::ESTADOS_ABIERTOS) || $b->estado === 'EJECUTADA'); @endphp
   @if ($bajaVigente)
@@ -168,6 +175,28 @@
           , gestiona el proceso en
           <a href="{{ route('bajas.index') }}" class="alert-link">Bajas de activos</a>.
         </p>
+      </div>
+    </div>
+  @endif
+
+  @if ($cambiosCatalogoSiga)
+    <div class="alert alert-info rounded-4 d-flex align-items-start" role="alert" id="avisoCatalogoSiga">
+      <i class="bx bx-info-circle fs-4 me-2"></i>
+      <div class="flex-grow-1">
+        <strong>El SIGA cambió {{ count($cambiosCatalogoSiga) === 1 ? 'un dato' : 'datos' }} de catálogo de este bien</strong>
+        <p class="mb-1">
+          @foreach ($cambiosCatalogoSiga as $d)
+            <span class="d-block">{{ $d['campo'] }}: GAPTI {{ $d['gapti'] }} · SIGA {{ $d['siga'] }}</span>
+          @endforeach
+        </p>
+        <p class="mb-2 small">GAPTI no lo cambia solo. Si el SIGA tiene razón, edita el bien; si no, márcalo como revisado.</p>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="{{ route('activos.edit', $activo->id_activo) }}" class="btn btn-sm btn-info">Editar el bien</a>
+          <form method="POST" action="{{ route('activos.siga.catalogoRevisado', $activo->id_activo) }}">
+            @csrf
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Revisado: mantener GAPTI</button>
+          </form>
+        </div>
       </div>
     </div>
   @endif
@@ -367,6 +396,29 @@
                   @foreach ($diferenciasSiga as $d)
                     <small class="d-block">{{ $d['campo'] }}: GAPTI {{ $d['gapti'] }} · SIGA {{ $d['siga'] }}</small>
                   @endforeach
+                  @if ($diferenciasSiga)
+                    @php $puedeTomarSiga = in_array($activo->situacion_actual, \App\Http\Controllers\ConflictoSigaController::SITUACIONES_LIBRES, true); @endphp
+                    <div class="d-flex flex-wrap gap-1 mt-2" id="resolverConflictoSiga">
+                      @if ($puedeTomarSiga)
+                        @foreach ($diferenciasSiga as $d)
+                          <form method="POST" action="{{ route('activos.siga.tomar', $activo->id_activo) }}"
+                            onsubmit="return confirm('¿Cambiar {{ mb_strtolower($d['campo']) }} en GAPTI de {{ $d['gapti'] }} a {{ $d['siga'] }}, como dice el SIGA?')">
+                            @csrf
+                            <input type="hidden" name="campo" value="{{ $d['clave'] }}">
+                            <button type="submit" class="btn btn-sm btn-warning py-0 px-2">Tomar {{ mb_strtolower($d['campo']) }} del SIGA</button>
+                          </form>
+                        @endforeach
+                      @endif
+                      <form method="POST" action="{{ route('activos.siga.mantener', $activo->id_activo) }}"
+                        onsubmit="return confirm('¿Mantener lo de GAPTI? El aviso se quita y vuelve solo si el SIGA cambia otra vez ese dato.')">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-2">Mantener GAPTI</button>
+                      </form>
+                    </div>
+                    @unless ($puedeTomarSiga)
+                      <small class="d-block mt-1">Para tomar lo del SIGA, primero cierra el proceso en curso ({{ mb_strtolower($activo->situacionLabel()) }}).</small>
+                    @endunless
+                  @endif
                   @if ($activo->estado_siga === 'BAJA_EN_SIGA')
                     <a href="{{ route('bajas.index') }}" class="small fw-semibold d-block mt-1">Ir a Bajas de Equipos</a>
                   @endif

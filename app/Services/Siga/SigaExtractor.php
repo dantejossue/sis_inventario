@@ -2,7 +2,9 @@
 
 namespace App\Services\Siga;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Paso 1 de la integración SIGA -> GAPTI: lee los bienes TI de SIGA (SQL
@@ -25,6 +27,59 @@ class SigaExtractor
      * todos unidos aquí SQL Server pedía una reserva de memoria que un Express
      * con poca RAM libre no tiene, y la lectura pasaba de ~1 s a varios minutos.
      */
+    /**
+     * Qué bienes de SIGA son TI. Lo usan la copia (QUERY) y la revisión de
+     * familias que se quedan fuera (QUERY_FAMILIAS_FUERA).
+     */
+    private const FILTRO_TI = <<<'SQL'
+            (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '08')
+         OR (p.GRUPO_BIEN = '95' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN <> '8174')
+         OR (p.GRUPO_BIEN = '46' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN IN ('0050','5215','8659','6076','1341'))
+         OR (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '22' AND (
+               cat.NOMBRE_ITEM LIKE '%MULTIFUNCIONAL%'
+            OR cat.NOMBRE_ITEM LIKE '%FOTOCOPIADORA%'
+            OR cat.NOMBRE_ITEM LIKE '%PANTALLA INTERACTIVA%'
+            OR cat.NOMBRE_ITEM LIKE '%PIZARRA DIGITAL%'
+            OR cat.NOMBRE_ITEM LIKE '%DUPLICADORA%'
+         ))
+        SQL;
+
+    /**
+     * Familias de 46-22 y 74-22 que se revisaron (2026-12-07, copia local de
+     * SIGA) y no son TI: no se copian ni se avisan. Una familia que aparezca
+     * fuera del filtro y no esté aquí se avisa en Pendientes para revisarla:
+     * si es TI, se agrega a FILTRO_TI; si no, aquí.
+     */
+    public const FAMILIAS_FUERA_REVISADAS = [
+        '46-22-1772', // Cautín eléctrico
+        '46-22-3278', // Controlador lógico programable (PLC)
+        '46-22-4785', // Iluminación de emergencia
+        '46-22-4838', // Luces portátiles LED
+        '46-22-6507', // Grupo electrógeno
+        '46-22-6829', // Lámpara de espectro completo
+        '46-22-8228', // Reflector LED
+        '46-22-9089', // Tablero de control eléctrico
+        '46-22-9304', // Tablero de transferencia automática
+        '74-22-0001', // Cámara multiespectral
+        '74-22-0853', // Cámara fotográfica profesional
+        '74-22-0897', // Cámara mirrorless
+        '74-22-0942', // Contador de billetes
+        '74-22-1655', // Destructora de documentos
+        '74-22-1789', // Detector de billetes falsos
+        '74-22-1923', // Detector de metales tipo arco
+        '74-22-2191', // Detector manual de metales
+        '74-22-2993', // Guillotina
+        '74-22-3261', // Anilladora perforadora
+        '74-22-4599', // Espiraladora
+        '74-22-8880', // Reloj de mesa digital
+        '74-22-9147', // Reloj de pared
+        '74-22-9415', // Reloj marcador biométrico
+        '74-22-9989', // Surtidor de agua
+    ];
+
+    /** Familias fuera del filtro que no están revisadas: las muestra Pendientes. */
+    public const CACHE_FAMILIAS_NUEVAS = 'siga:extractor:familias_fuera_nuevas';
+
     private const QUERY = <<<'SQL'
         SELECT
             -- Identificación
@@ -113,16 +168,7 @@ class SigaExtractor
            AND cat.FAMILIA_BIEN = p.FAMILIA_BIEN AND cat.ITEM_BIEN = p.ITEM_BIEN
 
         WHERE
-            (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '08')
-         OR (p.GRUPO_BIEN = '95' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN <> '8174')
-         OR (p.GRUPO_BIEN = '46' AND p.CLASE_BIEN = '22' AND p.FAMILIA_BIEN IN ('0050','5215','8659','6076','1341'))
-         OR (p.GRUPO_BIEN = '74' AND p.CLASE_BIEN = '22' AND (
-               cat.NOMBRE_ITEM LIKE '%MULTIFUNCIONAL%'
-            OR cat.NOMBRE_ITEM LIKE '%FOTOCOPIADORA%'
-            OR cat.NOMBRE_ITEM LIKE '%PANTALLA INTERACTIVA%'
-            OR cat.NOMBRE_ITEM LIKE '%PIZARRA DIGITAL%'
-            OR cat.NOMBRE_ITEM LIKE '%DUPLICADORA%'
-         ))
+        SQL . self::FILTRO_TI . <<<'SQL'
 
         -- Sin tope, SQL Server reserva memoria de más para el join; si el
         -- servidor anda corto (p. ej. Express en un equipo con poca RAM libre)
@@ -131,8 +177,35 @@ class SigaExtractor
         OPTION (MAX_GRANT_PERCENT = 1)
         SQL;
 
+    /*
+     * Familias de las clases que el filtro TI lee por lista cerrada (46-22 y
+     * 74-22) que se quedan fuera de la copia: si SIGA crea ahí una familia de
+     * TI nueva, sus bienes nunca llegarían a GAPTI sin que nadie lo note. Las
+     * clases abiertas (74-08 y 95-22) no hace falta mirarlas: una familia nueva
+     * ahí sí se copia y sale como pendiente de Categoría.
+     */
+    private const QUERY_FAMILIAS_FUERA = <<<'SQL'
+        SELECT
+            p.GRUPO_BIEN AS grupo_bien,
+            p.CLASE_BIEN AS clase_bien,
+            p.FAMILIA_BIEN AS familia_bien,
+            MAX(cat.NOMBRE_ITEM) AS ejemplo_item,
+            COUNT(*) AS bienes
+        FROM dbo.SIG_PATRIMONIO p
+        LEFT JOIN dbo.CATALOGO_BIEN_SERV cat
+            ON cat.SEC_EJEC = p.SEC_EJEC AND cat.TIPO_BIEN = p.TIPO_BIEN
+           AND cat.GRUPO_BIEN = p.GRUPO_BIEN AND cat.CLASE_BIEN = p.CLASE_BIEN
+           AND cat.FAMILIA_BIEN = p.FAMILIA_BIEN AND cat.ITEM_BIEN = p.ITEM_BIEN
+        WHERE p.GRUPO_BIEN IN ('46', '74') AND p.CLASE_BIEN = '22'
+        GROUP BY p.GRUPO_BIEN, p.CLASE_BIEN, p.FAMILIA_BIEN
+        HAVING SUM(CASE WHEN
+        SQL . self::FILTRO_TI . <<<'SQL'
+            THEN 1 ELSE 0 END) = 0
+        OPTION (MAX_GRANT_PERCENT = 1)
+        SQL;
+
     /**
-     * @return array{filas: int, filas_anteriores: int, segundos_lectura: float, segundos_escritura: float, umbral_forzado: bool}
+     * @return array{filas: int, filas_anteriores: int, segundos_lectura: float, segundos_escritura: float, umbral_forzado: bool, familias_nuevas: ?list<array>}
      *
      * @throws SigaEspejoRechazado si la copia no pasa la validación (el espejo no se toca).
      */
@@ -142,8 +215,47 @@ class SigaExtractor
         $filas = $this->leer();
         $segundosLectura = round(microtime(true) - $inicio, 1);
 
-        return ['segundos_lectura' => $segundosLectura]
+        $resultado = ['segundos_lectura' => $segundosLectura]
             + $this->espejo->reemplazar($filas, $forzarUmbral, 'siga:extraer');
+
+        return $resultado + ['familias_nuevas' => $this->revisarFamiliasFuera()];
+    }
+
+    /**
+     * Guarda (o borra) el aviso de familias fuera del filtro sin revisar. Si
+     * la consulta falla, la copia ya quedó hecha: solo se deja en el log.
+     *
+     * @return list<array{codigo: string, ejemplo_item: ?string, bienes: int}>|null null si no se pudo revisar
+     */
+    private function revisarFamiliasFuera(): ?array
+    {
+        try {
+            $filas = $this->leerFamiliasFuera();
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+
+        $nuevas = [];
+        foreach ($filas as $f) {
+            $codigo = "{$f->grupo_bien}-{$f->clase_bien}-{$f->familia_bien}";
+            if (! in_array($codigo, self::FAMILIAS_FUERA_REVISADAS, true)) {
+                $nuevas[] = ['codigo' => $codigo, 'ejemplo_item' => $f->ejemplo_item, 'bienes' => (int) $f->bienes];
+            }
+        }
+
+        $nuevas
+            ? Cache::forever(self::CACHE_FAMILIAS_NUEVAS, ['fecha' => now()->toDateTimeString(), 'familias' => $nuevas])
+            : Cache::forget(self::CACHE_FAMILIAS_NUEVAS);
+
+        return $nuevas;
+    }
+
+    /** @return list<object> familias de 46-22 y 74-22 sin ningún bien dentro del filtro TI */
+    protected function leerFamiliasFuera(): array
+    {
+        return DB::connection('siga')->select(self::QUERY_FAMILIAS_FUERA);
     }
 
     /** @return list<object> filas de SIGA con las columnas del espejo */
