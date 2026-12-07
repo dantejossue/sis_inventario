@@ -47,7 +47,7 @@ trait EscenarioSiga
     protected function idCategoria(string $nombre, bool $requiereFicha = true): int
     {
         return DB::table('categoria_activo')->where('nombre', $nombre)->value('id_categoria')
-            ?? DB::table('categoria_activo')->insertGetId(['nombre' => $nombre, 'requiere_ficha_tecnica' => $requiereFicha]);
+            ?? DB::table('categoria_activo')->insertGetId(['nombre' => $nombre, 'perfil_tecnico' => $requiereFicha ? 'COMPUTO' : null]);
     }
 
     /** id de la marca; la crea si las migraciones no la sembraron. */

@@ -23,6 +23,7 @@
             <th class="fw-bold">Ícono</th>
             <th class="fw-bold">Nombre</th>
             <th class="fw-bold">Descripción</th>
+            <th class="fw-bold">Ficha técnica</th>
             <th class="fw-bold">Modelos</th>
             <th class="fw-bold">Familias SIGA</th>
             <th class="fw-bold">Estado</th>
@@ -75,6 +76,17 @@
                 @endforeach
               </select>
             </div>
+            <div class="form-floating form-floating-outline mt-4">
+              <select class="form-select" id="nuevo-perfil-tecnico" name="perfil_tecnico" aria-describedby="nuevo-perfil-ayuda">
+                <option value="">Sin ficha técnica</option>
+                @foreach ($perfiles as $clave => $perfil)
+                  <option value="{{ $clave }}">{{ $perfil['nombre'] }} · {{ $perfil['descripcion'] }}</option>
+                @endforeach
+              </select>
+              <label for="nuevo-perfil-tecnico">Perfil técnico</label>
+              <div class="invalid-feedback"></div>
+            </div>
+            <small class="text-muted d-block mt-1" id="nuevo-perfil-ayuda">Define qué secciones tiene la ficha técnica de sus activos (hardware, red, consumibles…).</small>
 
           </div>
 
@@ -132,6 +144,17 @@
                 @endforeach
               </select>
             </div>
+            <div class="form-floating form-floating-outline mt-4">
+              <select class="form-select" id="edit-perfil-tecnico" name="perfil_tecnico" aria-describedby="edit-perfil-ayuda">
+                <option value="">Sin ficha técnica</option>
+                @foreach ($perfiles as $clave => $perfil)
+                  <option value="{{ $clave }}">{{ $perfil['nombre'] }} · {{ $perfil['descripcion'] }}</option>
+                @endforeach
+              </select>
+              <label for="edit-perfil-tecnico">Perfil técnico</label>
+              <div class="invalid-feedback"></div>
+            </div>
+            <small class="text-muted d-block mt-1" id="edit-perfil-ayuda">Define qué secciones tiene la ficha técnica de sus activos (hardware, red, consumibles…).</small>
 
           </div>
 

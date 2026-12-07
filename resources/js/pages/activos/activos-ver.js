@@ -160,6 +160,48 @@ $(function () {
   }
 
   // ═══════════════════════════════════════════
+  // Ficha técnica (pestaña Técnico): secciones y edición por sección
+  // ═══════════════════════════════════════════
+  const ficha = window.fichaTecnica || {};
+
+  // Los paneles de edición van al <body> para que no los recorte la pestaña.
+  document.querySelectorAll('.ficha-editor').forEach(el => document.body.appendChild(el));
+
+  // Al volver de guardar (o con errores), abrir la pestaña y la sección editada.
+  if (ficha.seccion) {
+    const tab = document.querySelector('[data-bs-target="#tab-tecnico"]');
+    if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
+    const pill = document.querySelector(`.ficha-subnav [data-seccion="${ficha.seccion}"]`);
+    if (pill) bootstrap.Tab.getOrCreateInstance(pill).show();
+  }
+  if (ficha.editar) {
+    const panel = document.getElementById(`editar-${ficha.editar}`);
+    if (panel) bootstrap.Offcanvas.getOrCreateInstance(panel).show();
+  }
+  if (ficha.mensaje) {
+    Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, timerProgressBar: true }).fire({
+      icon: 'success',
+      title: ficha.mensaje
+    });
+  }
+
+  // Un panel abierto desde el resumen muestra también su sección detrás.
+  document.querySelectorAll('.ficha-editor').forEach(panel => {
+    panel.addEventListener('show.bs.offcanvas', () => {
+      const pill = document.querySelector(`.ficha-subnav [data-seccion="${panel.id.replace('editar-', '')}"]`);
+      if (pill) bootstrap.Tab.getOrCreateInstance(pill).show();
+    });
+    // Evita el doble envío.
+    panel.querySelector('form')?.addEventListener('submit', e => {
+      const btn = e.target.querySelector('[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando…';
+      }
+    });
+  });
+
+  // ═══════════════════════════════════════════
   // Documentos adjuntos
   // ═══════════════════════════════════════════
 

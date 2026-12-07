@@ -85,10 +85,8 @@
   $responsable = $activo->responsable;
   $dependencia = $responsable?->sedeDependencia?->dependencia?->nombre_dependencia;
   $sedeResp = $responsable?->sedeDependencia?->sede?->nombre_sede;
-  $tec = $activo->activoTecnico;
-  $tecCompleto = (bool) $tec?->tieneEspecificaciones();
-  // Una ficha con datos se muestra siempre, aunque la categoría ya no la requiera.
-  $mostrarFichaTecnica = $tecCompleto || $activo->requiereFichaTecnica();
+  // Ficha técnica por perfil; null si la categoría no lleva ficha y no hay datos.
+  $ficha = \App\Support\FichaTecnica\FichaTecnica::de($activo);
   $documentos = $activo->documentos->sortByDesc('creado_en')->values();
 
   $historialCondicion = $activo->historialCondicion->sortByDesc('creado_en')->values();
@@ -145,6 +143,12 @@
   @if (session('success'))
     <div class="alert alert-success alert-dismissible" role="alert">
       <i class="bx bx-check-circle me-2"></i> {{ session('success') }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  @endif
+  @if (session('warning'))
+    <div class="alert alert-warning alert-dismissible" role="alert">
+      <i class="bx bx-error me-2"></i> {{ session('warning') }}
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
   @endif
@@ -448,12 +452,15 @@
           </button>
         </li>
 
-        @if ($mostrarFichaTecnica)
+        @if ($ficha)
           <li class="nav-item">
             <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-tecnico"
               role="tab">
               <i class="bx bx-chip me-1"></i>
               Técnico
+              @if ($ficha->avance()['llenos'] === 0)
+                <span class="badge bg-label-warning ms-1" style="text-transform: none">Sin datos</span>
+              @endif
             </button>
           </li>
         @endif
@@ -714,125 +721,8 @@
         </div>
         <!-- / TAB GENERAL -->
 
-        @if ($mostrarFichaTecnica)
-          <!-- TAB TÉCNICO -->
-          <div class="tab-pane fade" id="tab-tecnico" role="tabpanel">
-
-            @if (! $tecCompleto)
-            <div class="text-center py-5">
-              <div class="rounded-5 p-4 d-inline-flex bg-label-secondary mb-3">
-                <i class="bx bx-chip" style="font-size: 2.5rem;"></i>
-              </div>
-              <h5 class="mb-1">Sin especificaciones técnicas registradas</h5>
-              <p class="text-muted mb-3">
-                La categoría de este activo requiere ficha técnica TI.
-                @if ($tec)
-                  Estado operativo:
-                  <span
-                    class="badge bg-label-{{ $tec->estado_operativo === 'OPERATIVO' ? 'success' : ($tec->estado_operativo === 'DADO_DE_BAJA' ? 'secondary' : 'warning') }}">
-                    {{ $tipoLegible($tec->estado_operativo) }}
-                  </span>
-                @endif
-              </p>
-              <a href="{{ route('activos.edit', $activo->id_activo) }}#ficha-tecnica-wrap" class="btn btn-primary">
-                <i class="bx bx-edit me-1"></i>
-                Completar ficha técnica
-              </a>
-            </div>
-            @else
-            <div class="row g-4">
-
-              <div class="col-lg-8">
-                <div class="section-card">
-                  <div class="section-card-header d-flex justify-content-between align-items-center">
-                    <h6 class="d-flex align-items-center m-0 fw-bold">
-                      <i class="bx bx-chip me-1 fw-bold"></i>
-                      Especificaciones técnicas internas
-                    </h6>
-
-                    <span class="badge bg-label-info">Ficha OTI</span>
-                  </div>
-
-                  <div class="section-card-body">
-                    <div class="row g-3">
-
-                      @foreach ([['Procesador', $tec->procesador, 'bx-chip text-primary'], ['Memoria RAM', $tec->memoria_ram, 'bx-memory-card text-info'], ['Almacenamiento', trim(($tec->almacenamiento ?? '') . ' ' . ($tec->tipo_almacenamiento ?? '')) ?: null, 'bx-hdd text-warning'], ['Sistema operativo', $tec->sistema_operativo, 'bx-desktop text-success'], ['Dirección IP', $tec->direccion_ip, 'bx-wifi text-primary'], ['Dirección MAC', $tec->direccion_mac, 'bx-barcode text-secondary'], ['Nombre de equipo', $tec->nombre_equipo, 'bx-laptop text-info'], ['Accesorios', $tec->accesorios, 'bx-plug text-secondary']] as [$label, $valor, $icono])
-                        @if ($valor)
-                          <div class="col-md-6">
-                            <div class="tech-detail-card">
-                              <i class="bx {{ $icono }}"></i>
-                              <span>{{ $label }}</span>
-                              <strong>{{ $valor }}</strong>
-                            </div>
-                          </div>
-                        @endif
-                      @endforeach
-
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="col-lg-4">
-                <div class="section-card h-100">
-                  <div class="section-card-header d-flex align-items-center">
-                    <i class="bx bx-check-shield me-1 fw-bold" style="line-height:1"></i>
-                    <h6 class="m-0 fw-bold" style="line-height: 1;">
-                      Estado operativo
-                    </h6>
-                  </div>
-
-                  <div class="section-card-body">
-                    <div class="data-list">
-                      <div class="data-list-item">
-                        <span>Estado</span>
-                        <span
-                          class="badge bg-label-{{ $tec->estado_operativo === 'OPERATIVO' ? 'success' : ($tec->estado_operativo === 'DADO_DE_BAJA' ? 'secondary' : 'warning') }}">
-                          {{ $tipoLegible($tec->estado_operativo) }}
-                        </span>
-                      </div>
-
-                      <div class="data-list-item">
-                        <span>Antivirus</span>
-                        <strong>{{ $tec->antivirus ?: '—' }}</strong>
-                      </div>
-
-                      <div class="data-list-item">
-                        <span>Office</span>
-                        <strong>{{ $tec->licencia_office ?: '—' }}</strong>
-                      </div>
-
-                      <div class="data-list-item">
-                        <span>Dominio</span>
-                        <strong>{{ $tec->dominio ?: '—' }}</strong>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              @if ($tec->observaciones_tecnicas)
-                <div class="col-12">
-                  <div class="section-card">
-                    <div class="section-card-header d-flex align-items-center">
-                      <i class="bx bx-message-square-detail me-1"></i>
-                      <h6 class="mb-0" style="line-height: 1;">
-                        Observaciones técnicas
-                      </h6>
-                    </div>
-
-                    <div class="section-card-body">
-                      <p class="mb-0 text-muted">{{ $tec->observaciones_tecnicas }}</p>
-                    </div>
-                  </div>
-                </div>
-              @endif
-
-            </div>
-            @endif
-
-          </div>
-          <!-- / TAB TÉCNICO -->
+        @if ($ficha)
+          @include('content.activos.partials.tab-tecnico')
         @endif
 
         <!-- TAB MOVIMIENTOS -->
@@ -1466,6 +1356,11 @@
       codigoPatrimonial: @json($activo->codigo_patrimonial)
     };
     window.reabrirModalDocumento = @json($errors->any());
+    window.fichaTecnica = {
+      seccion: @json(session('seccion_tecnica')),
+      editar: @json(session('editar_seccion_tecnica')),
+      mensaje: @json(session('ficha_ok'))
+    };
   </script>
   @vite(['resources/js/vendors/index.js', 'resources/js/pages/activos/activos-ver.js'])
 @endsection

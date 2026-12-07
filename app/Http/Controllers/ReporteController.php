@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Activo;
 use App\Models\BajaActivo;
+use App\Models\CategoriaActivo;
 use App\Models\Mantenimiento;
 use App\Models\Movimiento;
+use App\Support\FichaTecnica\FichaTecnica;
+use App\Support\FichaTecnica\PerfilTecnico;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -143,10 +146,56 @@ class ReporteController extends Controller
             'ejecutadas'   => $bajas->where('estado', 'EJECUTADA')->count(),
         ];
 
+        // ── Fichas técnicas por perfil: cuántos activos tienen datos ─────
+        $fichas = $this->coberturaFichas();
+
         return view('content.reportes.index', compact(
             'kpis', 'distSituacion', 'distCondicion', 'porCategoria',
             'porResponsable', 'porUbicacion', 'prestamos', 'garantia',
-            'mantAbiertos', 'bajas', 'bajaResumen'
+            'mantAbiertos', 'bajas', 'bajaResumen', 'fichas'
         ));
+    }
+
+    /**
+     * Por perfil técnico: activos vigentes (sin los dados de baja), cuántos
+     * tienen algún dato técnico y el avance promedio de sus fichas.
+     */
+    private function coberturaFichas(): array
+    {
+        $categorias = CategoriaActivo::whereNotNull('perfil_tecnico')->get(['id_categoria', 'perfil_tecnico']);
+        $filas      = [];
+
+        foreach (PerfilTecnico::PERFILES as $clave => $perfil) {
+            $ids = $categorias->where('perfil_tecnico', $clave)->pluck('id_categoria');
+            if ($ids->isEmpty()) {
+                continue;
+            }
+
+            $activos = Activo::with(['categoria', 'activoTecnico'])
+                ->whereIn('id_categoria', $ids)
+                ->where('situacion_actual', '<>', 'DADO_DE_BAJA')
+                ->get();
+
+            $llenos = 0;
+            $total  = 0;
+            $conDatos = 0;
+            foreach ($activos as $a) {
+                $avance = FichaTecnica::de($a)?->avance() ?? ['llenos' => 0, 'total' => 0];
+                $llenos += $avance['llenos'];
+                $total  += $avance['total'];
+                $conDatos += $avance['llenos'] > 0 ? 1 : 0;
+            }
+
+            $filas[] = [
+                'clave'     => $clave,
+                'nombre'    => $perfil['nombre'],
+                'icono'     => $perfil['icono'],
+                'activos'   => $activos->count(),
+                'con_datos' => $conDatos,
+                'avance'    => $total ? (int) round($llenos / $total * 100) : 0,
+            ];
+        }
+
+        return $filas;
     }
 }

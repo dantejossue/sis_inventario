@@ -16,6 +16,7 @@ $(function () {
     const icono = b.data('icono') || 'bx-package';
     $('#edit-icono-categoria').val(icono);
     document.getElementById('edit-icono-preview').className = 'bx ' + icono + ' icono-preview';
+    $('#edit-perfil-tecnico').val(b.data('perfil') || '');
 
     const url = window.routes.update.replace('{id}', b.data('id'));
     form.attr('action', url);
@@ -55,6 +56,8 @@ $(function () {
           data.descripcion    = res.data.descripcion;
           data.icono          = res.data.icono;
           data.modelos_count  = res.data.modelos_count;
+          data.perfil_tecnico = res.data.perfil_tecnico;
+          data.perfil_tecnico_nombre = res.data.perfil_tecnico_nombre;
           row.data(data).draw(false);
         }
 

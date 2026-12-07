@@ -44,7 +44,7 @@ class CategoriaTabletaTest extends TestCase
     {
         $categoria = DB::table('categoria_activo')->where('nombre', 'Tableta')->sole();
 
-        $this->assertSame(1, (int) $categoria->requiere_ficha_tecnica);
+        $this->assertSame('COMPUTO', $categoria->perfil_tecnico);
         $this->assertSame('ACTIVO', $categoria->estado);
     }
 
@@ -79,7 +79,8 @@ class CategoriaTabletaTest extends TestCase
         $this->assertSame(['PENDIENTE', 'TABLETA PAD', '74-9493'], [$pendiente->estado, $pendiente->valor_origen, $pendiente->contexto]);
 
         // Se vuelve a crear la categoría y TI enlaza la familia desde Pendientes.
-        $this->artisan('migrate:refresh', ['--path' => 'database/migrations/2026_11_30_000002_add_tableta_to_categoria_activo.php'])->assertSuccessful();
+        // (Como la dejó su migración; desde 2026-12-07 la ficha la da el perfil técnico.)
+        DB::table('categoria_activo')->insert(['nombre' => 'Tableta', 'icono' => 'bxs-devices', 'perfil_tecnico' => 'COMPUTO', 'estado' => 'ACTIVO']);
         $this->actingAs($this->usuarioConRol())
             ->postJson(route('siga.pendientes.asociar', $pendiente->id_pendiente), ['id_destino' => $this->idTableta()])
             ->assertOk();

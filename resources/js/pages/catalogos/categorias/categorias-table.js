@@ -28,6 +28,12 @@ $(function () {
         render: d => d ?? '<span class="text-muted">—</span>'
       },
       {
+        data: 'perfil_tecnico_nombre',
+        defaultContent: '',
+        render: (p, type) =>
+          type !== 'display' ? p || '' : p ? `<span class="badge bg-label-primary">${p}</span>` : '<span class="text-muted">—</span>'
+      },
+      {
         data: 'modelos_count',
         render: c =>
           `<span class="badge bg-label-info">${c} modelo${c !== 1 ? 's' : ''}</span>`
@@ -81,6 +87,7 @@ $(function () {
                 data-nombre="${row.nombre}"
                 data-descripcion="${row.descripcion ?? ''}"
                 data-icono="${row.icono ?? ''}"
+                data-perfil="${row.perfil_tecnico ?? ''}"
                 data-bs-toggle="tooltip" title="Editar categoría">
                 <i class="bx bx-edit-alt"></i>
               </button>

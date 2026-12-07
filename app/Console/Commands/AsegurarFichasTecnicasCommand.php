@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * (Activo::asegurarFichaTecnica), así que es idempotente: nunca toca una ficha
  * existente (manual u OCS) y se puede volver a correr sin duplicar.
  *
- * Sirve también cuando una categoría pasa a requiere_ficha_tecnica = 1.
+ * Sirve también cuando a una categoría se le asigna un perfil técnico.
  */
 class AsegurarFichasTecnicasCommand extends Command
 {

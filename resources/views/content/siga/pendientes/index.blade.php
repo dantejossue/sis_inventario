@@ -348,9 +348,15 @@
                 <label>Ícono</label>
                 <div class="invalid-feedback"></div>
               </div>
-              <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" value="1" id="crear_ficha" name="requiere_ficha_tecnica">
-                <label class="form-check-label" for="crear_ficha">Requiere ficha técnica (cómputo / red)</label>
+              <div class="form-floating form-floating-outline mb-2">
+                <select class="form-select" id="crear_perfil_tecnico" name="perfil_tecnico">
+                  <option value="">Sin ficha técnica</option>
+                  @foreach (\App\Support\FichaTecnica\PerfilTecnico::PERFILES as $clave => $perfil)
+                    <option value="{{ $clave }}">{{ $perfil['nombre'] }} · {{ $perfil['descripcion'] }}</option>
+                  @endforeach
+                </select>
+                <label for="crear_perfil_tecnico">Perfil técnico</label>
+                <div class="invalid-feedback"></div>
               </div>
             </div>
 

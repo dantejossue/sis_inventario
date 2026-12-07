@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FichaTecnica\PerfilTecnico;
 use Illuminate\Database\Eloquent\Model;
 
 class ActivoTecnico extends Model
@@ -18,8 +19,10 @@ class ActivoTecnico extends Model
         'procesador', 'memoria_ram', 'almacenamiento', 'tipo_almacenamiento',
         'sistema_operativo', 'direccion_mac', 'direccion_ip', 'nombre_equipo', 'dominio',
         'licencia_office', 'antivirus', 'accesorios', 'observaciones_tecnicas',
-        'estado_operativo',
+        'estado_operativo', 'atributos',
     ];
+
+    protected $casts = ['atributos' => 'array'];
 
     /** Campos que cuentan como especificación registrada (no estado ni metadatos OCS). */
     public const CAMPOS_ESPECIFICACION = [
@@ -53,7 +56,39 @@ class ActivoTecnico extends Model
             }
         }
 
+        foreach ((array) $this->atributos as $valor) {
+            if ($valor !== null && $valor !== '') {
+                return true;
+            }
+        }
+
         return false;
+    }
+
+    /** Valor de un campo de la ficha: su columna o, si no la tiene, atributos. */
+    public function valor(string $campo): mixed
+    {
+        return PerfilTecnico::esColumna($campo)
+            ? $this->getAttribute($campo)
+            : ($this->atributos[$campo] ?? null);
+    }
+
+    /** Asigna un campo de la ficha (sin guardar). */
+    public function asignar(string $campo, mixed $valor): void
+    {
+        if (PerfilTecnico::esColumna($campo)) {
+            $this->setAttribute($campo, $valor);
+
+            return;
+        }
+
+        $atributos = (array) $this->atributos;
+        if ($valor === null) {
+            unset($atributos[$campo]);
+        } else {
+            $atributos[$campo] = $valor;
+        }
+        $this->atributos = $atributos ?: null;
     }
 
     public function activo()

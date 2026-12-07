@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activo;
-use App\Models\ActivoTecnico;
+use App\Support\FichaTecnica\FichaTecnica;
 use App\Models\AuditoriaCambio;
 use App\Models\BajaActivo;
 use App\Models\CategoriaActivo;
@@ -126,7 +126,7 @@ class ActivoController extends Controller
                 ->get(['id_marca', 'nombre']),
             'categorias' => CategoriaActivo::where($activosOEnUso('id_categoria', $activo?->id_categoria))
                 ->orderBy('nombre')
-                ->get(['id_categoria', 'nombre', 'icono', 'requiere_ficha_tecnica']),
+                ->get(['id_categoria', 'nombre', 'icono', 'perfil_tecnico']),
             // Condición/situación son ENUM directos (brief OTI): se ofrecen como
             // pares código→etiqueta, no como catálogo en BD.
             'condiciones' => Activo::CONDICION_LABELS,
@@ -402,7 +402,7 @@ class ActivoController extends Controller
             'observaciones'       => 'nullable|string',
             'id_responsable_actual' => 'required|integer|exists:colaboradores,id_colaborador',
             'id_ubicacion_actual'   => ['required', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
-        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales(), self::MENSAJES_CATALOGO + [
+        ] + $this->reglasPatrimoniales(), self::MENSAJES_CATALOGO + [
             'condicion_actual.required'     => 'La condición es obligatoria.',
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
@@ -451,7 +451,7 @@ class ActivoController extends Controller
             'creado_por'            => Auth::id(),
         ] + $this->datosPatrimoniales($request));
 
-        $this->guardarFichaTecnica($activo, $idCategoria, $request);
+        $activo->asegurarFichaTecnica();
         $this->guardarDocumentos($activo, $request);
 
         AuditoriaCambio::registrar('ACTIVO', $activo->id_activo, 'CREAR', null, [
@@ -460,9 +460,13 @@ class ActivoController extends Controller
             'condicion'      => $activo->condicion_actual,
         ]);
 
-        return redirect()->route('activos.index')
-            ->with('success', 'Activo registrado correctamente.')
-            ->with('warning', NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo));
+        // Con perfil técnico, el siguiente paso natural es completar su ficha.
+        $destino = $activo->requiereFichaTecnica()
+            ? redirect()->to(route('activos.ver', $activo->id_activo) . '#tab-tecnico')
+                ->with('success', 'Activo registrado. Completa su ficha técnica por secciones.')
+            : redirect()->route('activos.index')->with('success', 'Activo registrado correctamente.');
+
+        return $destino->with('warning', NumeroSerie::avisoRepetida($activo->numero_serie, $activo->id_activo));
     }
 
     public function update(Request $request, int $id)
@@ -504,7 +508,7 @@ class ActivoController extends Controller
             // puede editar sin inventarle uno; si ya lo tiene, no se puede quitar.
             'id_responsable_actual' => [$activo->id_responsable_actual ? 'required' : 'nullable', 'integer', 'exists:colaboradores,id_colaborador'],
             'id_ubicacion_actual'   => [$activo->id_ubicacion_actual ? 'required' : 'nullable', 'integer', 'exists:ubicaciones,id_ubicacion', $this->reglaUbicacionHoja()],
-        ] + $this->reglasTecnicas() + $this->reglasPatrimoniales($activo), self::MENSAJES_CATALOGO + [
+        ] + $this->reglasPatrimoniales($activo), self::MENSAJES_CATALOGO + [
             'condicion_actual.required'     => 'La condición es obligatoria.',
             'condicion_actual.in'           => 'La condición seleccionada no es válida.',
             'codigo_patrimonial.required'   => 'El código patrimonial es obligatorio (identificador del activo).',
@@ -571,7 +575,9 @@ class ActivoController extends Controller
             'actualizado_por'       => Auth::id(),
         ] + $this->datosPatrimoniales($request, $vinculadoASiga ? $activo : null));
 
-        $this->guardarFichaTecnica($activo, $idCategoria, $request);
+        // Si pasó a una categoría con perfil técnico, ya tiene dónde registrar su ficha.
+        $activo->unsetRelation('categoria');
+        $activo->asegurarFichaTecnica();
         $this->guardarDocumentos($activo, $request);
 
         $despues = $activo->only(['id_ubicacion_actual', 'id_responsable_actual', 'condicion_actual']);
@@ -617,47 +623,8 @@ class ActivoController extends Controller
     }
 
     // ──────────────────────────────────────────────────────────────────
-    //  Ficha técnica TI (activo_tecnico)
+    //  Categoría, marca y modelo
     // ──────────────────────────────────────────────────────────────────
-
-    /** Columnas de la ficha técnica, capturadas en el form con prefijo tec_. */
-    private const CAMPOS_TECNICOS = [
-        'procesador',
-        'memoria_ram',
-        'almacenamiento',
-        'tipo_almacenamiento',
-        'sistema_operativo',
-        'direccion_mac',
-        'direccion_ip',
-        'nombre_equipo',
-        'dominio',
-        'licencia_office',
-        'antivirus',
-        'accesorios',
-        'observaciones_tecnicas',
-        // estado_operativo NO se captura al registrar: lo gestiona el módulo de
-        // mantenimientos. Se conserva su valor (default OPERATIVO al crear la ficha).
-    ];
-
-    /** Reglas de validación de la ficha técnica (todas opcionales). */
-    private function reglasTecnicas(): array
-    {
-        return [
-            'tec_procesador'             => 'nullable|string|max:150',
-            'tec_memoria_ram'            => 'nullable|string|max:60',
-            'tec_almacenamiento'         => 'nullable|string|max:100',
-            'tec_tipo_almacenamiento'    => 'nullable|in:HDD,SSD,NVME,EMMC,MIXTO,OTRO',
-            'tec_sistema_operativo'      => 'nullable|string|max:100',
-            'tec_direccion_mac'          => 'nullable|string|max:60',
-            'tec_direccion_ip'           => 'nullable|string|max:60',
-            'tec_nombre_equipo'          => 'nullable|string|max:100',
-            'tec_dominio'                => 'nullable|string|max:100',
-            'tec_licencia_office'        => 'nullable|string|max:100',
-            'tec_antivirus'              => 'nullable|string|max:100',
-            'tec_accesorios'             => 'nullable|string|max:255',
-            'tec_observaciones_tecnicas' => 'nullable|string|max:1000',
-        ];
-    }
 
     /** Mensajes de categoría, marca y modelo (formulario en cascada). */
     private const MENSAJES_CATALOGO = [
@@ -677,31 +644,6 @@ class ActivoController extends Controller
             'nullable', 'integer',
             Rule::exists('modelo', 'id_modelo')->where('id_marca', (int) $request->input('id_marca')),
         ];
-    }
-
-    /**
-     * Crea/actualiza la ficha técnica si la categoría del activo la requiere.
-     * Nunca borra una ficha existente (puede traer datos de OCS o cargados a
-     * mano): si la categoría no la requiere, simplemente no se toca.
-     */
-    private function guardarFichaTecnica(Activo $activo, int $idCategoria, Request $request): void
-    {
-        $requiere = (bool) CategoriaActivo::where('id_categoria', $idCategoria)
-            ->value('requiere_ficha_tecnica');
-
-        if (! $requiere) {
-            return;
-        }
-
-        $datos = [];
-        foreach (self::CAMPOS_TECNICOS as $campo) {
-            $valor = $request->input("tec_{$campo}");
-            $datos[$campo] = is_string($valor) && trim($valor) !== '' ? trim($valor) : null;
-        }
-
-        // No se toca estado_operativo aquí: al crear usa el default OPERATIVO y al
-        // actualizar se conserva el valor que fijó el módulo de mantenimientos.
-        ActivoTecnico::updateOrCreate(['id_activo' => $activo->id_activo], $datos);
     }
 
     // ──────────────────────────────────────────────────────────────────
@@ -1078,23 +1020,12 @@ class ActivoController extends Controller
             'ubicacion_descripcion' => $ubic?->descripcion,
             'ubicacion_ruta'        => $rutaUbicacion,
             'responsable_nombre'    => $nombreResponsable,
-            'requiere_ficha'        => $a->requiereFichaTecnica(),
-            'tecnico_completo'      => (bool) $a->activoTecnico?->tieneEspecificaciones(),
-            'tecnico'               => ($t = $a->activoTecnico) ? [
-                'procesador'             => $t->procesador,
-                'memoria_ram'            => $t->memoria_ram,
-                'almacenamiento'         => $t->almacenamiento,
-                'tipo_almacenamiento'    => $t->tipo_almacenamiento,
-                'sistema_operativo'      => $t->sistema_operativo,
-                'direccion_mac'          => $t->direccion_mac,
-                'direccion_ip'           => $t->direccion_ip,
-                'nombre_equipo'          => $t->nombre_equipo,
-                'dominio'                => $t->dominio,
-                'licencia_office'        => $t->licencia_office,
-                'antivirus'              => $t->antivirus,
-                'accesorios'             => $t->accesorios,
-                'observaciones_tecnicas' => $t->observaciones_tecnicas,
-                'estado_operativo'       => $t->estado_operativo,
+            'ficha_tecnica'         => ($ficha = FichaTecnica::de($a)) ? [
+                'perfil'  => $ficha->nombrePerfil(),
+                'resumen' => $ficha->resumen(),
+                'avance'  => $ficha->avance(),
+                'estado_operativo' => $a->activoTecnico?->estado_operativo,
+                'url'     => route('activos.ver', $a->id_activo) . '#tab-tecnico',
             ] : null,
             'ocs_url' => route(
                 'activos.ocs.show',

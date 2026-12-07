@@ -127,6 +127,60 @@
       </div>
     </div>
 
+    {{-- ── Fichas técnicas por perfil ──────────────────────────────── --}}
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h5 class="mb-0">Fichas técnicas</h5>
+            <small class="text-muted">Activos vigentes con perfil técnico y cuánto de su ficha está registrado.</small>
+          </div>
+          <a href="{{ route('reportes.fichas-tecnicas.excel') }}" class="btn btn-outline-success btn-sm d-print-none">
+            <i class="bx bx-spreadsheet me-1"></i> Excel de todas las fichas
+          </a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0 align-middle">
+            <thead>
+              <tr>
+                <th>Perfil</th>
+                <th class="text-end">Activos</th>
+                <th class="text-end">Con datos</th>
+                <th class="text-end">Sin datos</th>
+                <th style="min-width: 160px">Avance de las fichas</th>
+                <th class="d-print-none"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse ($fichas as $f)
+                <tr>
+                  <td><i class="bx {{ $f['icono'] }} me-1 text-primary"></i>{{ $f['nombre'] }}</td>
+                  <td class="text-end fw-semibold">{{ $f['activos'] }}</td>
+                  <td class="text-end">{{ $f['con_datos'] }}</td>
+                  <td class="text-end {{ $f['activos'] - $f['con_datos'] ? 'text-warning fw-semibold' : '' }}">{{ $f['activos'] - $f['con_datos'] }}</td>
+                  <td>
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="progress flex-grow-1" style="height: 6px" role="progressbar" aria-label="Avance {{ $f['nombre'] }}"
+                        aria-valuenow="{{ $f['avance'] }}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar" style="width: {{ $f['avance'] }}%"></div>
+                      </div>
+                      <small class="text-muted">{{ $f['avance'] }} %</small>
+                    </div>
+                  </td>
+                  <td class="text-end d-print-none">
+                    <a href="{{ route('reportes.fichas-tecnicas.excel', ['perfil' => $f['clave']]) }}" class="btn btn-sm btn-text-success"
+                      title="Excel de fichas: {{ $f['nombre'] }}"><i class="bx bx-download me-1"></i>Excel</a>
+                  </td>
+                </tr>
+              @empty
+                <tr><td colspan="6" class="text-muted text-center py-3">Ninguna categoría tiene perfil técnico. Asígnalo en Catálogos › Categorías.</td></tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     {{-- ── Préstamos pendientes de devolución ──────────────────────── --}}
     <div class="col-12">
       <div class="card">

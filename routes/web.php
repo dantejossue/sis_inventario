@@ -15,6 +15,7 @@ use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ProveedorController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\ActivoController;
+use App\Http\Controllers\FichaTecnicaController;
 use App\Http\Controllers\ActivoImportController;
 use App\Http\Controllers\MovimientoController;
 use App\Http\Controllers\MantenimientoController;
@@ -130,6 +131,9 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
     Route::delete('/activos/{id}', [ActivoController::class, 'destroy'])->name('activos.destroy');
 
     Route::get('/activos/{id}/ver', [ActivoController::class, 'show'])->name('activos.ver');
+    // Ficha técnica por secciones (pestaña Técnico) e impresión.
+    Route::put('/activos/{id}/ficha-tecnica/{seccion}', [FichaTecnicaController::class, 'update'])->name('activos.ficha-tecnica.update');
+    Route::get('/activos/{id}/ficha-tecnica/imprimir', [FichaTecnicaController::class, 'imprimir'])->name('activos.ficha-tecnica.imprimir');
     // Conflicto con SIGA (PENDIENTE_ACTUALIZACION): tomar lo del SIGA o mantener GAPTI
     Route::post('/activos/{id}/siga/tomar', [ConflictoSigaController::class, 'tomarSiga'])->name('activos.siga.tomar');
     Route::post('/activos/{id}/siga/mantener', [ConflictoSigaController::class, 'mantenerGapti'])->name('activos.siga.mantener');
@@ -191,6 +195,7 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
   // ── Reportes (ADMINISTRADOR + SERVICIOS_GENERALES + OPERADOR) ───────
   Route::middleware('role:ADMINISTRADOR,SERVICIOS_GENERALES,OPERADOR')->group(function () {
     Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
+    Route::get('/reportes/fichas-tecnicas/excel', [FichaTecnicaController::class, 'exportarExcel'])->name('reportes.fichas-tecnicas.excel');
   });
 
   // ── Auditoría de cambios (ADMINISTRADOR + SERVICIOS_GENERALES) ──────

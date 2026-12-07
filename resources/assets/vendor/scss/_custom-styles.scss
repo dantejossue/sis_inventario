@@ -122,6 +122,133 @@ table.dataTable thead td {
   font-size: 0.8rem;
 }
 
+// ── Ficha técnica (pestaña Técnico) ─────────────────────────────────
+.ficha-origen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid #eceef1;
+  border-radius: 1rem;
+  background: #fafbfc;
+}
+
+.nav-pills.ficha-subnav {
+  flex-direction: column;
+  gap: 0.25rem;
+
+  .nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.625rem;
+    inline-size: 100%;
+    text-transform: none;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    color: #566a7f;
+    border-radius: 0.5rem;
+
+    > .bx:first-child {
+      font-size: 1.15rem;
+    }
+
+    &.active {
+      background: rgba(105, 108, 255, 0.12);
+      color: #5f61e6;
+      font-weight: 600;
+      box-shadow: none;
+    }
+
+    &:not(.active):hover {
+      background: #f5f5f9;
+    }
+  }
+
+  .ficha-subnav-texto {
+    flex: 1;
+  }
+
+  .ficha-subnav-estado {
+    font-size: 0.75rem;
+    color: #697a8d;
+    font-weight: 500;
+  }
+}
+
+// En pantallas chicas el menú pasa a una fila deslizable sobre el contenido.
+@media (max-width: 991.98px) {
+  .nav-pills.ficha-subnav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+
+    .nav-link {
+      // El tema fija inline-size: 100% con un selector más específico.
+      inline-size: auto !important;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .ficha-subnav-texto {
+      flex: 0 0 auto;
+    }
+  }
+}
+
+.ficha-kpi {
+  height: 100%;
+  padding: 0.875rem 1rem;
+  border: 1px solid #eceef1;
+  border-radius: 0.75rem;
+  background: #fff;
+
+  .ficha-kpi-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #697a8d;
+    margin-bottom: 0.35rem;
+  }
+
+  .ficha-kpi-valor {
+    display: block;
+    color: #384551;
+    line-height: 1.35;
+  }
+
+  .ficha-kpi-vacio {
+    color: #8592a3;
+    font-style: italic;
+  }
+}
+
+.ficha-vacia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 2.5rem 1rem;
+  border: 1px dashed #d9dee3;
+  border-radius: 1rem;
+}
+
+.ficha-historial-item {
+  padding: 0.875rem 1rem;
+  border: 1px solid #eceef1;
+  border-radius: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.ficha-editor {
+  --bs-offcanvas-width: 440px;
+}
+
 .technical-status-circle {
   width: 150px;
   height: 150px;

@@ -17,6 +17,7 @@ use App\Services\Siga\SigaCorrespondenceResolver;
 use App\Services\Siga\SigaEspejo;
 use App\Services\Siga\SigaExtractor;
 use Illuminate\Http\JsonResponse;
+use App\Support\FichaTecnica\PerfilTecnico;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -605,7 +606,7 @@ class SigaPendienteController extends Controller
         $request->validate([
             'nombre'                 => 'required|string|max:150|unique:categoria_activo,nombre',
             'icono'                  => ['nullable', 'string', Rule::in(CategoriaActivo::ICONOS)],
-            'requiere_ficha_tecnica' => 'nullable|boolean',
+            'perfil_tecnico'         => ['nullable', Rule::in(array_keys(PerfilTecnico::PERFILES))],
         ], [
             'nombre.required' => 'El nombre de la categoría es obligatorio.',
             'nombre.unique'   => 'Ya existe una categoría con ese nombre: asócialo a ella en lugar de crearla.',
@@ -615,7 +616,7 @@ class SigaPendienteController extends Controller
         return CategoriaActivo::create([
             'nombre'                 => strtoupper(trim($request->nombre)),
             'icono'                  => $request->icono ?: 'bx-package',
-            'requiere_ficha_tecnica' => $request->boolean('requiere_ficha_tecnica'),
+            'perfil_tecnico'         => $request->input('perfil_tecnico') ?: null,
             'estado'                 => 'ACTIVO',
         ])->id_categoria;
     }

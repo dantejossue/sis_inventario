@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FichaTecnica\PerfilTecnico;
 use Illuminate\Database\Eloquent\Model;
 
 class CategoriaActivo extends Model
@@ -13,9 +14,20 @@ class CategoriaActivo extends Model
     const CREATED_AT   = 'creado_en';
     const UPDATED_AT   = 'actualizado_en';
 
-    protected $fillable = ['nombre', 'descripcion', 'icono', 'requiere_ficha_tecnica', 'estado'];
+    protected $fillable = ['nombre', 'descripcion', 'icono', 'perfil_tecnico', 'estado'];
 
-    protected $casts = ['requiere_ficha_tecnica' => 'boolean'];
+    protected $appends = ['perfil_tecnico_nombre'];
+
+    /** Lleva ficha técnica si tiene perfil técnico (App\Support\FichaTecnica\PerfilTecnico). */
+    public function getRequiereFichaTecnicaAttribute(): bool
+    {
+        return PerfilTecnico::existe($this->perfil_tecnico);
+    }
+
+    public function getPerfilTecnicoNombreAttribute(): ?string
+    {
+        return PerfilTecnico::nombre($this->perfil_tecnico);
+    }
 
     /** Íconos Boxicons disponibles para representar tipos de activo. */
     public const ICONOS = [

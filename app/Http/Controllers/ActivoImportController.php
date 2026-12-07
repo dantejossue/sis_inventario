@@ -125,7 +125,7 @@ class ActivoImportController extends Controller
 
     private function categoriasActivas()
     {
-        return CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre', 'requiere_ficha_tecnica']);
+        return CategoriaActivo::where('estado', 'ACTIVO')->orderBy('nombre')->get(['id_categoria', 'nombre', 'perfil_tecnico']);
     }
 
     private function hojaListas(Worksheet $sheet): void
@@ -256,7 +256,7 @@ class ActivoImportController extends Controller
         $fila += 1;
         foreach ($this->categoriasActivas() as $c) {
             $sheet->setCellValue("A{$fila}", $c->nombre);
-            $sheet->setCellValue("B{$fila}", $c->requiere_ficha_tecnica ? 'Con ficha técnica' : '');
+            $sheet->setCellValue("B{$fila}", $c->perfil_tecnico ? 'Ficha técnica: ' . $c->perfil_tecnico_nombre : '');
             $fila += 1;
         }
         $fila += 1;

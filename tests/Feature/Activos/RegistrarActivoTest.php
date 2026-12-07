@@ -40,9 +40,11 @@ class RegistrarActivoTest extends TestCase
 
     public function test_se_registra_con_categoria_y_marca_sin_modelo(): void
     {
-        $this->registrar()->assertSessionHasNoErrors()->assertRedirect(route('activos.index'));
+        $respuesta = $this->registrar()->assertSessionHasNoErrors();
 
         $activo = Activo::where('codigo_patrimonial', '740899500001')->sole();
+        // CPU tiene perfil técnico: el siguiente paso es completar su ficha.
+        $respuesta->assertRedirect(route('activos.ver', $activo->id_activo) . '#tab-tecnico');
         $this->assertSame($this->idCategoria('CPU'), $activo->id_categoria);
         $this->assertSame($this->idMarca('HP'), $activo->id_marca);
         $this->assertNull($activo->id_modelo);

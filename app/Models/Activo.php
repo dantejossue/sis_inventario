@@ -254,6 +254,12 @@ class Activo extends Model
         return (bool) $this->categoriaEfectiva()?->requiere_ficha_tecnica;
     }
 
+    /** Perfil técnico de su categoría (COMPUTO, RED…), o null si no lleva ficha. */
+    public function perfilTecnico(): ?string
+    {
+        return $this->categoriaEfectiva()?->perfil_tecnico;
+    }
+
     /**
      * Crea la ficha técnica vacía si la categoría la requiere y aún no existe.
      * Idempotente: una ficha existente (manual u OCS) nunca se modifica.

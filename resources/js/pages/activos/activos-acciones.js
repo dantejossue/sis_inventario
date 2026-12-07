@@ -113,55 +113,35 @@ $(function () {
     $('#info-descripcion').text(activo.descripcion ?? '—');
     $('#info-observaciones').text(activo.observaciones ?? '—');
 
-    // ── Ficha Técnica TI (solo categorías que la requieren) ───────────────────
+    // ── Ficha técnica (solo activos con perfil técnico): su resumen y un enlace
+    // a la pestaña Técnico, donde se ve completa y se edita por secciones.
     const $ficha = $('#info-ficha-tecnica');
-    const t = activo.tecnico;
-    if (activo.requiere_ficha && !activo.tecnico_completo) {
-      // La categoría exige ficha pero no hay especificaciones: se avisa y se
-      // ofrece completarla en el formulario de edición.
-      const eo = t?.estado_operativo ? t.estado_operativo.replace(/_/g, ' ') : null;
-      const urlCompletar = window.routes.edit.replace('{id}', activo.id_activo) + '#ficha-tecnica-wrap';
-      $ficha
-        .html(
-          '<hr class="my-1"><div class="col-12"><p class="text-muted small mb-2 text-uppercase fw-semibold">' +
-            '<i class="bx bx-chip me-1"></i> Ficha Técnica TI</p></div>' +
-            '<div class="col-12"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2">' +
-            '<p class="text-muted small mb-0 fst-italic">Sin especificaciones técnicas registradas.' +
-            (eo ? ` Estado operativo: <span class="fw-semibold fst-normal">${eo}</span>.` : '') +
-            '</p>' +
-            `<a href="${urlCompletar}" class="btn btn-sm btn-outline-primary"><i class="bx bx-edit me-1"></i>Completar ficha técnica</a>` +
-            '</div></div>'
+    const f = activo.ficha_tecnica;
+    if (f) {
+      const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const sinDatos = f.avance.llenos === 0;
+      const datos = f.resumen
+        .map(
+          d =>
+            `<div class="col-6"><p class="text-muted small mb-0">${esc(d.label)}</p>` +
+            (d.texto
+              ? `<p class="fw-semibold mb-0">${esc(d.texto)}</p></div>`
+              : '<p class="text-muted fst-italic mb-0">Sin registrar</p></div>')
         )
-        .removeClass('d-none');
-    } else if (activo.requiere_ficha && t) {
-      const fila = (label, val) =>
-        val
-          ? `<div class="col-6"><p class="text-muted small mb-0">${label}</p><p class="fw-semibold mb-0">${val}</p></div>`
-          : '';
-      const eo = t.estado_operativo ? t.estado_operativo.replace(/_/g, ' ') : null;
-      const disco = [t.almacenamiento, t.tipo_almacenamiento].filter(Boolean).join(' ');
-      const cuerpo =
-        fila('Procesador', t.procesador) +
-        fila('RAM', t.memoria_ram) +
-        fila('Almacenamiento', disco) +
-        fila('Sistema Operativo', t.sistema_operativo) +
-        fila('Estado Operativo', eo) +
-        fila('Nombre de Equipo', t.nombre_equipo) +
-        fila('IP', t.direccion_ip) +
-        fila('MAC', t.direccion_mac) +
-        fila('Dominio', t.dominio) +
-        fila('Licencia Office', t.licencia_office) +
-        fila('Antivirus', t.antivirus) +
-        fila('Accesorios', t.accesorios) +
-        (t.observaciones_tecnicas
-          ? `<div class="col-12"><p class="text-muted small mb-0">Obs. técnicas</p><p class="mb-0">${t.observaciones_tecnicas}</p></div>`
-          : '');
+        .join('');
+      const eo = f.estado_operativo ? f.estado_operativo.replace(/_/g, ' ').toLowerCase() : null;
       $ficha
         .html(
-          '<hr class="my-1"><div class="col-12"><p class="text-muted small mb-2 text-uppercase fw-semibold">' +
-            '<i class="bx bx-chip me-1"></i> Ficha Técnica TI</p></div>' +
-            (cuerpo ||
-              '<div class="col-12"><p class="text-muted small mb-0 fst-italic">Sin datos técnicos cargados.</p></div>')
+          '<hr class="my-1"><div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">' +
+            '<p class="text-muted small mb-0 text-uppercase fw-semibold"><i class="bx bx-chip me-1"></i> Ficha técnica · ' +
+            esc(f.perfil) +
+            '</p>' +
+            `<span class="small text-muted">${f.avance.llenos} de ${f.avance.total} datos` +
+            (eo ? ` · ${esc(eo.charAt(0).toUpperCase() + eo.slice(1))}` : '') +
+            '</span></div>' +
+            datos +
+            `<div class="col-12"><a href="${f.url}" class="btn btn-sm ${sinDatos ? 'btn-primary' : 'btn-outline-primary'}">` +
+            `<i class="bx ${sinDatos ? 'bx-plus' : 'bx-right-arrow-alt'} me-1"></i>${sinDatos ? 'Completar ficha técnica' : 'Ver ficha técnica completa'}</a></div>`
         )
         .removeClass('d-none');
     } else {
