@@ -1027,10 +1027,8 @@ class ActivoController extends Controller
                 'estado_operativo' => $a->activoTecnico?->estado_operativo,
                 'url'     => route('activos.ver', $a->id_activo) . '#tab-tecnico',
             ] : null,
-            'ocs_url' => route(
-                'activos.ocs.show',
-                $a->id_activo
-            ),
+            'ocs_url' => route('activos.ver', $a->id_activo) . '#tab-tecnico',
+            'ocs_vinculado' => $a->activoTecnico?->ocs_id !== null,
             'tiene_codigo_patrimonial' =>
             ! empty($a->codigo_patrimonial),
         ];

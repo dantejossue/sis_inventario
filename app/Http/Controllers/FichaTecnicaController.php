@@ -54,10 +54,14 @@ class FichaTecnicaController extends Controller
         $antes   = [];
         $despues = [];
         foreach (PerfilTecnico::campos($ficha->perfil, $seccion) as $campo => $def) {
+            // Lo que llena OCS no se cambia a mano mientras el equipo esté vinculado.
+            if ($ficha->esDeOcs($campo)) {
+                continue;
+            }
             $nuevo  = PerfilTecnico::normalizar($def, $request->input($campo));
             $actual = $tecnico->valor($campo);
 
-            if ($this->distinto($actual, $nuevo)) {
+            if (PerfilTecnico::distinto($actual, $nuevo)) {
                 $antes[$campo]   = $actual;
                 $despues[$campo] = $nuevo;
                 $tecnico->asignar($campo, $nuevo);
@@ -185,15 +189,5 @@ class FichaTecnicaController extends Controller
         }, $nombre, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
-    }
-
-    /** Compara valores de la ficha sin que 1 y "1" o 0 y false cuenten como cambio. */
-    private function distinto(mixed $actual, mixed $nuevo): bool
-    {
-        if ($actual === null || $actual === '' || $nuevo === null) {
-            return ($actual === null || $actual === '') !== ($nuevo === null);
-        }
-
-        return is_bool($nuevo) ? (bool) $actual !== $nuevo : (string) $actual !== (string) $nuevo;
     }
 }

@@ -201,6 +201,15 @@ $(function () {
     });
   });
 
+  // "Actualizar ahora" (OCS): consulta el equipo en OCS; puede tardar unos segundos.
+  document.querySelector('.js-ocs-actualizar')?.addEventListener('submit', e => {
+    const btn = e.target.querySelector('[type="submit"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Consultando OCS…';
+    }
+  });
+
   // ═══════════════════════════════════════════
   // Documentos adjuntos
   // ═══════════════════════════════════════════

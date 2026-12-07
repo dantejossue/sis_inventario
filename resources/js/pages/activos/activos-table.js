@@ -171,14 +171,14 @@ $(function () {
       {
         data: null,
         render: function (row) {
-          const accionOcs = row.codigo_patrimonial
+          const accionOcs = row.ocs_vinculado
             ? `
             <li>
               <a
                 class="dropdown-item d-flex align-items-center"
                 href="${row.ocs_url}">
                 <i class="bx bx-server me-2"></i>
-                Consultar OCS Inventory
+                Ver datos de OCS Inventory
               </a>
             </li>
           `
@@ -187,7 +187,7 @@ $(function () {
               <span
                 class="dropdown-item disabled d-flex align-items-center">
                 <i class="bx bx-server me-2"></i>
-                OCS: sin código patrimonial
+                OCS: sin vincular
               </span>
             </li>
           `;

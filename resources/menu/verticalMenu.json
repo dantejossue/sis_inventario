@@ -142,6 +142,16 @@
       ]
     },
     {
+      "url": "ocs/equipos",
+      "name": "OCS Inventory",
+      "icon": "menu-icon icon-base bx bx-server",
+      "slug": "ocs.",
+      "roles": [
+        "ADMINISTRADOR",
+        "OPERADOR"
+      ]
+    },
+    {
       "menuHeader": "Organización Institucional",
       "roles": [
         "ADMINISTRADOR",

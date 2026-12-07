@@ -25,3 +25,10 @@ $sigaSync = Schedule::command('siga:sync --extraer')
 if ($alertaSiga = config('services.siga.alert_email')) {
     $sigaSync->emailOutputOnFailure($alertaSiga);
 }
+
+// Integración OCS Inventory -> ficha técnica: cada hora, solo los equipos con
+// inventario nuevo. Se activa con OCS_SYNC_PROGRAMADO=true cuando la API de
+// OCS ya responde desde el servidor de GAPTI.
+if (config('services.ocs.sync_programado')) {
+    Schedule::command('ocs:sync')->hourly()->withoutOverlapping()->onOneServer();
+}

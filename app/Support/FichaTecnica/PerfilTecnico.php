@@ -327,6 +327,19 @@ final class PerfilTecnico
         };
     }
 
+    /** Compara valores de la ficha sin que 1 y "1" o 0 y false cuenten como cambio. */
+    public static function distinto(mixed $actual, mixed $nuevo): bool
+    {
+        $vacio = fn ($v) => $v === null || $v === '';
+        if ($vacio($actual) || $vacio($nuevo)) {
+            return $vacio($actual) !== $vacio($nuevo);
+        }
+
+        return is_bool($nuevo) || is_bool($actual)
+            ? (bool) $actual !== (bool) $nuevo
+            : (string) $actual !== (string) $nuevo;
+    }
+
     /** Valor legible para pantalla, impresión y Excel. Null si está vacío. */
     public static function mostrar(array $definicion, mixed $valor): ?string
     {

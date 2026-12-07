@@ -22,7 +22,7 @@ use App\Http\Controllers\MantenimientoController;
 use App\Http\Controllers\BajaActivoController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\AuditoriaController;
-use App\Http\Controllers\OcsInventoryController;
+use App\Http\Controllers\OcsEquipoController;
 use App\Http\Controllers\SigaEspejoController;
 use App\Http\Controllers\SigaPendienteController;
 use App\Http\Controllers\SigaSyncController;
@@ -181,15 +181,17 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
     Route::put('/bajas/{id}/ejecutar', [BajaActivoController::class, 'ejecutar'])->name('bajas.ejecutar');
     Route::put('/bajas/{id}/rechazar', [BajaActivoController::class, 'rechazar'])->name('bajas.rechazar');
 
-    Route::get(
-      '/activos/{activo}/ocs',
-      [OcsInventoryController::class, 'show']
-    )->name('activos.ocs.show');
-
-    Route::get(
-      '/activos/{activo}/ocs/datos',
-      [OcsInventoryController::class, 'datos']
-    )->name('activos.ocs.datos');
+    // OCS Inventory: "Actualizar ahora" en la pestaña Técnico y bandeja de equipos.
+    Route::post('/activos/{id}/ocs/actualizar', [OcsEquipoController::class, 'actualizarActivo'])->name('activos.ocs.actualizar');
+    Route::prefix('ocs')->name('ocs.')->group(function () {
+      Route::get('/equipos', [OcsEquipoController::class, 'index'])->name('equipos.index');
+      Route::post('/sincronizar', [OcsEquipoController::class, 'sincronizar'])->name('sincronizar');
+      Route::get('/activos/buscar', [OcsEquipoController::class, 'buscarActivos'])->name('activos.buscar');
+      Route::post('/equipos/{id}/vincular', [OcsEquipoController::class, 'vincular'])->name('equipos.vincular');
+      Route::post('/equipos/{id}/desvincular', [OcsEquipoController::class, 'desvincular'])->name('equipos.desvincular');
+      Route::post('/equipos/{id}/ignorar', [OcsEquipoController::class, 'ignorar'])->name('equipos.ignorar');
+      Route::post('/equipos/{id}/reevaluar', [OcsEquipoController::class, 'reevaluar'])->name('equipos.reevaluar');
+    });
   });
 
   // ── Reportes (ADMINISTRADOR + SERVICIOS_GENERALES + OPERADOR) ───────

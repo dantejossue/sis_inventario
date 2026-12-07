@@ -1511,3 +1511,24 @@ html.layout-menu-collapsed .layout-menu .layout-menu-toggle i {
     flex-direction: column;
   }
 }
+
+// Ficha técnica · datos de OCS Inventory
+.ficha-ocs {
+  font-size: .65rem;
+  letter-spacing: .03em;
+  padding: .2em .45em;
+}
+
+.ficha-componentes {
+  th {
+    font-size: .75rem;
+    text-transform: none;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  td {
+    font-size: .8125rem;
+    white-space: nowrap;
+  }
+}

@@ -22,7 +22,18 @@ class ActivoTecnico extends Model
         'estado_operativo', 'atributos',
     ];
 
-    protected $casts = ['atributos' => 'array'];
+    protected $casts = [
+        'atributos'                 => 'array',
+        'campos_ocs'                => 'array',
+        'ocs_ultimo_contacto'       => 'datetime',
+        'ocs_ultima_sincronizacion' => 'datetime',
+    ];
+
+    /** ¿Este campo lo llena OCS Inventory (y por eso no se edita a mano)? */
+    public function esDeOcs(string $campo): bool
+    {
+        return $this->ocs_id !== null && in_array($campo, (array) $this->campos_ocs, true);
+    }
 
     /** Campos que cuentan como especificación registrada (no estado ni metadatos OCS). */
     public const CAMPOS_ESPECIFICACION = [

@@ -368,11 +368,16 @@
           <div class="row g-3">
 
             <div class="col-md-4">
-              <div class="d-flex align-items-center bg-label-secondary rounded-5 p-5">
+              @php $equipoOcs = \App\Models\OcsEquipo::where('id_activo', $activo->id_activo)->first(); @endphp
+              <div class="d-flex align-items-center {{ $equipoOcs ? 'bg-label-info' : 'bg-label-secondary' }} rounded-5 p-5">
                 <i class="bx bx-server me-2"></i>
                 <div>
                   <strong class="d-block">OCS Inventory</strong>
-                  <small>No vinculado (módulo pendiente)</small>
+                  @if ($equipoOcs)
+                    <small>Vinculado a «{{ $equipoOcs->nombre }}» · {{ $equipoOcs->ultimo_inventario?->format('d/m/Y') ?? 'sin inventario' }}</small>
+                  @else
+                    <small>Sin equipo vinculado</small>
+                  @endif
                 </div>
               </div>
             </div>

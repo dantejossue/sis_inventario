@@ -131,6 +131,20 @@ return [
             'trust_server_certificate' => env('SIGA_DB_TRUST_SERVER_CERTIFICATE', false),
         ],
 
+        // Base de OCS Inventory (solo lectura), para OCS_FUENTE=bd.
+        'ocs' => [
+            'driver' => 'mysql',
+            'host' => env('OCS_DB_HOST', '127.0.0.1'),
+            'port' => env('OCS_DB_PORT', '3306'),
+            'database' => env('OCS_DB_DATABASE', 'ocsweb'),
+            'username' => env('OCS_DB_USERNAME'),
+            'password' => env('OCS_DB_PASSWORD'),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => false,
+        ],
+
     ],
 
     /*

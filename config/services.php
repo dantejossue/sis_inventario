@@ -35,9 +35,20 @@ return [
         ],
     ],
 
+    // Integración OCS Inventory -> ficha técnica (php artisan ocs:sync).
+    // fuente: 'api' = REST oficial de OCS (/ocsapi/v1, protegida con basic
+    // auth en el proxy); 'bd' = lectura directa de la base de OCS (conexión
+    // 'ocs' en config/database.php), útil en local con un respaldo.
     'ocs' => [
+        'fuente' => env('OCS_FUENTE', 'api'),
         'url' => env('OCS_API_URL'),
+        'usuario' => env('OCS_API_USUARIO'),
+        'clave' => env('OCS_API_CLAVE'),
         'timeout' => (int) env('OCS_API_TIMEOUT', 15),
+        // Columna de accountinfo con el código patrimonial (campo "CodPatrimonial" de la consola).
+        'campo_codigo_patrimonial' => env('OCS_CAMPO_CODIGO_PATRIMONIAL', 'fields_3'),
+        // Sincronización automática cada hora (requiere schedule:run en el cron).
+        'sync_programado' => (bool) env('OCS_SYNC_PROGRAMADO', false),
     ],
 
     // Sincronización SIGA -> GAPTI (php artisan siga:sync)
