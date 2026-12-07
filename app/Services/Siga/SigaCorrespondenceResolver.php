@@ -37,6 +37,9 @@ class SigaCorrespondenceResolver
     private array $marcaByNombre = [];
     /** "TIPO_MARCA-MARCA" => id_marca (null: código conocido pero sin marca). */
     private array $marcaByCodigo = [];
+    /** Nombre con que se enlazó cada código (familia / marca), para avisar si el SIGA lo cambia. */
+    private array $nombreFamiliaSiga = [];
+    private array $nombreMarcaSiga = [];
     /** Códigos que el SIGA usa para "sin marca" (S/M, SIN MARCA). */
     private array $codigosSinMarca = [];
     private array $modeloByMarcaYNombre = [];
@@ -66,8 +69,9 @@ class SigaCorrespondenceResolver
 
     private function precargarCaches(): void
     {
-        foreach (SigaFamiliaCategoria::query()->select('codigo_familia', 'id_categoria')->get() as $f) {
+        foreach (SigaFamiliaCategoria::query()->select('codigo_familia', 'id_categoria', 'nombre_familia_siga')->get() as $f) {
             $this->categoriaByFamilia[$f->codigo_familia] = $f->id_categoria;
+            $this->nombreFamiliaSiga[$f->codigo_familia] = $f->nombre_familia_siga;
         }
 
         foreach (Marca::query()->select('id_marca', 'nombre')->get() as $m) {
@@ -78,11 +82,12 @@ class SigaCorrespondenceResolver
             $this->modeloBySigaTexto[$e->id_marca . '|' . $e->clave] = $e->id_modelo;
         }
 
-        foreach (SigaMarca::query()->select('codigo_marca', 'id_marca', 'sin_dato')->get() as $m) {
+        foreach (SigaMarca::query()->select('codigo_marca', 'id_marca', 'sin_dato', 'nombre_marca_siga')->get() as $m) {
             if ($m->sin_dato) {
                 $this->codigosSinMarca[$m->codigo_marca] = true;
             } else {
                 $this->marcaByCodigo[$m->codigo_marca] = $m->id_marca;
+                $this->nombreMarcaSiga[$m->codigo_marca] = $m->nombre_marca_siga;
             }
         }
 
@@ -219,7 +224,14 @@ class SigaCorrespondenceResolver
         }
 
         $valor = blank($nombreFamilia) ? $codigo : trim($nombreFamilia);
-        $id = $this->categoriaByFamilia[$codigo] ?? $this->alias('CATEGORIA', $valor, $codigo);
+        $id = $this->categoriaByFamilia[$codigo] ?? null;
+        if ($id !== null) {
+            $this->avisarCambioDeNombre('CATEGORIA', $valor, $this->nombreFamiliaSiga[$codigo] ?? null, $codigo, $codigoSigaActivo);
+
+            return $id;
+        }
+
+        $id = $this->alias('CATEGORIA', $valor, $codigo);
         if ($id === null) {
             $this->registrarPendiente('CATEGORIA', $valor, $codigo, $codigoSigaActivo);
         }
@@ -250,12 +262,31 @@ class SigaCorrespondenceResolver
         }
 
         $valor = blank($marcaSiga) ? $codigo : trim($marcaSiga);
-        $id = $this->marcaByCodigo[$codigo] ?? $this->alias('MARCA', $valor, $codigo);
+        $id = $this->marcaByCodigo[$codigo] ?? null;
+        if ($id !== null) {
+            $this->avisarCambioDeNombre('MARCA', $valor, $this->nombreMarcaSiga[$codigo] ?? null, $codigo, $codigoSigaActivo);
+
+            return $id;
+        }
+
+        $id = $this->alias('MARCA', $valor, $codigo);
         if ($id === null) {
             $this->registrarPendiente('MARCA', $valor, $codigo, $codigoSigaActivo);
         }
 
         return $id;
+    }
+
+    /**
+     * El código ya está enlazado, así que el bien recibe su categoría / marca
+     * igual; pero si el SIGA ahora lo nombra distinto, queda un pendiente con
+     * el nombre nuevo para que TI lo vea y lo acepte ("cambió de nombre").
+     */
+    private function avisarCambioDeNombre(string $tipo, string $valor, ?string $nombreEnlazado, string $codigo, string $codigoSigaActivo): void
+    {
+        if ($nombreEnlazado !== null && $valor !== $codigo && self::normalizar($valor) !== self::normalizar($nombreEnlazado)) {
+            $this->registrarPendiente($tipo, $valor, $codigo, $codigoSigaActivo);
+        }
     }
 
     /**
@@ -320,7 +351,8 @@ class SigaCorrespondenceResolver
      * 2. Varios (el ambiente está repetido en varias sedes de GAPTI): la
      *    ubicación actual del activo, si es uno de ellos.
      * 3. Un alias resuelto a mano para ese código.
-     * 4. Si no: pendiente (valor = texto del ambiente, contexto = código).
+     * 4. Si no: sin ubicación SIGA. Ya no se crea pendiente (F4 2026-12-06):
+     *    la ubicación del SIGA es solo referencia y la real la registra TI.
      */
     public function resolverUbicacion(?string $codigoUbicacion, ?string $ubicacionSiga, ?int $idUbicacionActual, string $codigoSigaActivo): ?int
     {
@@ -338,13 +370,7 @@ class SigaCorrespondenceResolver
             return $idUbicacionActual;
         }
 
-        $id = $this->aliasUbicacionByCodigo[$codigoUbicacion] ?? null;
-        if ($id === null) {
-            $texto = blank($ubicacionSiga) ? $codigoUbicacion : trim($ubicacionSiga);
-            $this->registrarPendiente('UBICACION', $texto, $codigoUbicacion, $codigoSigaActivo);
-        }
-
-        return $id;
+        return $this->aliasUbicacionByCodigo[$codigoUbicacion] ?? null;
     }
 
     /**

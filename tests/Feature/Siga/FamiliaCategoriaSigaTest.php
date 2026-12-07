@@ -73,10 +73,13 @@ class FamiliaCategoriaSigaTest extends TestCase
         $this->sincronizar();
         $this->assertSame($idCamara, $activo->refresh()->id_categoria);
 
-        // Aunque el SIGA le cambie el nombre a la familia, el código la sigue enlazando.
+        // Aunque el SIGA le cambie el nombre a la familia, el código la sigue enlazando;
+        // solo queda el aviso "cambió de nombre" (F4).
         $this->cargarEspejo(array_merge($fila, ['familia_nombre' => 'VEHICULO AEREO NO TRIPULADO']));
         $this->sincronizar();
-        $this->assertSame(0, DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->where('estado', 'PENDIENTE')->count());
+        $this->assertSame($idCamara, $activo->refresh()->id_categoria);
+        $this->assertSame(['VEHICULO AEREO NO TRIPULADO'], DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')
+            ->where('estado', 'PENDIENTE')->pluck('valor_origen')->all());
     }
 
     public function test_reabrir_el_pendiente_quita_la_categoria_de_la_familia(): void

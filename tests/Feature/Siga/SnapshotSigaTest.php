@@ -44,9 +44,9 @@ class SnapshotSigaTest extends TestCase
         $this->assertNull($activo->id_ubicacion_actual);
         $this->assertNotSame('PENDIENTE_ACTUALIZACION', $activo->estado_siga);
         $this->assertSame(0, $resultado['activos_marcados_pendiente']);
-        $this->assertTrue(
-            DB::table('siga_pendientes')->where('tipo', 'UBICACION')->where('valor_origen', 'AMBIENTE NUEVO SIN CORRESPONDENCIA')->exists(),
-            'El valor sin resolver sigue quedando como pendiente.',
+        $this->assertFalse(
+            DB::table('siga_pendientes')->where('tipo', 'UBICACION')->exists(),
+            'La ubicación del SIGA es solo referencia: no genera pendiente (F4).',
         );
     }
 

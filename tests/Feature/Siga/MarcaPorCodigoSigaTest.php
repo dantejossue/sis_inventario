@@ -87,7 +87,8 @@ class MarcaPorCodigoSigaTest extends TestCase
         $this->sincronizar();
 
         $this->assertSame($this->idDeCodigo('1-1122'), $this->activoSiga($fila)->id_marca);
-        $this->assertSame(0, DB::table('siga_pendientes')->where('tipo', 'MARCA')->count());
+        // El nombre nuevo del SIGA solo deja un aviso (F4); el enlace no cambia.
+        $this->assertSame('HP INC', DB::table('siga_pendientes')->where('tipo', 'MARCA')->value('valor_origen'));
     }
 
     public function test_un_codigo_nuevo_queda_pendiente_y_al_resolverlo_se_enlaza(): void

@@ -14,7 +14,6 @@ $(function () {
 
   const HINTS = {
     MODELO: 'Solo se listan modelos de la marca indicada en el contexto.',
-    UBICACION: 'Se listan ubicaciones de todas las sedes; primero las que ya tienen el código SIGA del ambiente. Si la elegida no tiene código SIGA, se le asigna.',
     COLABORADOR: 'Busca por número de documento o por nombre.'
   };
 
@@ -215,6 +214,15 @@ $(function () {
       texto: 'Dejará de aparecer como pendiente y los activos quedarán sin este dato.',
       color: '#d33',
       boton: 'Sí, ignorar'
+    });
+  });
+
+  $('#tablaPendientesSiga').on('click', '.btn-aceptar-nombre', function () {
+    confirmarYEnviar(this, 'aceptarNombre', {
+      titulo: '¿Aceptar el nombre nuevo del SIGA?',
+      texto: 'Los bienes siguen con la misma categoría o marca de GAPTI; solo se guarda el nombre nuevo como referencia.',
+      color: '#71dd37',
+      boton: 'Sí, aceptar'
     });
   });
 

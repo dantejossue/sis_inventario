@@ -5,18 +5,15 @@
 @php
   $tipoBadge = [
       'CATEGORIA' => 'primary', 'MARCA' => 'info', 'MODELO' => 'secondary',
-      'UBICACION' => 'warning', 'COLABORADOR' => 'success', 'DEPENDENCIA' => 'dark',
+      'COLABORADOR' => 'success', 'DEPENDENCIA' => 'dark',
   ];
   $estadoBadge = ['PENDIENTE' => 'warning', 'RESUELTO' => 'success', 'IGNORADO' => 'secondary'];
   $nombreUsuario = fn($u) => $u?->colaborador?->nombre_completo ?: ($u?->nombre_usuario ?? '—');
-  $contextoLabel = function ($p) use ($marcasContexto, $sedesContexto) {
+  $contextoLabel = function ($p) use ($marcasContexto) {
       return match ($p->tipo) {
           'CATEGORIA' => 'Familia SIGA: ' . ($p->contexto ?? '—'),
           'MARCA' => $p->contexto === null ? '—' : 'Código SIGA: ' . $p->contexto,
           'MODELO' => 'Marca: ' . ($marcasContexto[$p->contexto] ?? "#{$p->contexto}"),
-          'UBICACION' => \App\Services\Siga\SigaCorrespondenceResolver::esCodigoUbicacion($p->contexto)
-              ? 'Código SIGA: ' . $p->contexto
-              : 'Sede: ' . ($sedesContexto[$p->contexto] ?? "#{$p->contexto}"),
           default => $p->contexto,
       };
   };
@@ -31,10 +28,23 @@
         <span class="text-muted fw-light">Administración del Sistema / Integración SIGA /</span>
         Pendientes de conciliación
       </h4>
-      <p class="text-muted mb-0">
-        Valores de SIGA que la sincronización no pudo asociar a los catálogos de GAPTI. Lo que resuelvas aquí se
-        aplica a los activos en la próxima corrida de <code>siga:sync</code>.
+      <p class="text-muted mb-1">
+        Datos del SIGA que GAPTI todavía no reconoce, o que el SIGA cambió. Lo que resuelvas aquí se aplica a los
+        bienes en la próxima sincronización.
       </p>
+      <a class="small" data-bs-toggle="collapse" href="#ayudaPendientes" role="button" aria-expanded="false" aria-controls="ayudaPendientes">
+        <i class="bx bx-help-circle"></i> ¿Cómo funciona?
+      </a>
+      <div class="collapse" id="ayudaPendientes">
+        <ul class="small text-muted mt-2 mb-0 ps-3" style="max-width: 760px">
+          <li><strong>Categoría y marca</strong> se reconocen por el <em>código</em> del SIGA (familia y marca). Si aparece un código nuevo, elige a qué categoría o marca de GAPTI corresponde, o créala.</li>
+          <li><strong>Cambió de nombre en el SIGA:</strong> el código ya estaba enlazado y el bien sigue recibiendo la misma categoría o marca; solo te avisamos. Al aceptar, se guarda el nombre nuevo del SIGA. El nombre en GAPTI no cambia: si quieres cambiarlo, hazlo en Catálogos.</li>
+          <li><strong>Modelo:</strong> el SIGA no tiene código de modelo, solo texto. Un texto nuevo se asocia a un modelo existente de esa marca (queda como otra forma de escribirlo) o se crea.</li>
+          <li><strong>Colaborador y dependencia:</strong> se buscan por DNI y por nombre de la dependencia.</li>
+          <li><strong>Ignorar:</strong> deja de pedirlo y los bienes quedan sin ese dato. <strong>Reabrir:</strong> deshace lo resuelto o ignorado.</li>
+          <li>La ubicación del SIGA es solo referencia: la ubicación real la registra TI, así que no genera pendientes.</li>
+        </ul>
+      </div>
     </div>
     <div class="text-end small" id="sigaSyncPanel">
       <div class="mb-2">
@@ -88,7 +98,7 @@
           <label class="form-label">Tipo</label>
           <select class="form-select" name="tipo">
             <option value="">Todos</option>
-            @foreach (\App\Models\SigaPendiente::TIPO_LABELS as $t => $label)
+            @foreach (collect(\App\Models\SigaPendiente::TIPO_LABELS)->except('UBICACION') as $t => $label)
               <option value="{{ $t }}" @selected($tipo === $t)>
                 {{ $label }}{{ ($pendientesPorTipo[$t] ?? 0) ? ' (' . $pendientesPorTipo[$t] . ' pendientes)' : '' }}
               </option>
@@ -131,7 +141,15 @@
             <tr data-id="{{ $p->id_pendiente }}" data-tipo="{{ $p->tipo }}" data-tipo-label="{{ $p->tipoLabel() }}"
               data-valor="{{ $p->valor_origen }}" data-contexto="{{ $ctx }}">
               <td><span class="badge bg-label-{{ $tipoBadge[$p->tipo] ?? 'secondary' }}">{{ $p->tipoLabel() }}</span></td>
-              <td class="fw-semibold" style="max-width: 320px">{{ $p->valor_origen }}</td>
+              <td style="max-width: 320px">
+                <span class="fw-semibold">{{ $p->valor_origen }}</span>
+                @isset($renombres[$p->id_pendiente])
+                  <span class="badge bg-label-warning d-block mt-1 text-wrap text-start">Cambió de nombre en el SIGA</span>
+                  <small class="text-muted d-block">
+                    Antes: {{ $renombres[$p->id_pendiente]['antes'] }} · En GAPTI: {{ $renombres[$p->id_pendiente]['destino'] ?? '—' }}
+                  </small>
+                @endisset
+              </td>
               <td class="text-muted">{{ $ctx ?: '—' }}</td>
               <td class="text-end">{{ number_format($p->veces_visto) }}</td>
               <td class="text-nowrap">
@@ -160,7 +178,13 @@
               </td>
               <td>
                 <div class="d-flex gap-2 justify-content-end">
-                  @if ($p->estado !== 'RESUELTO')
+                  @isset($renombres[$p->id_pendiente])
+                    <button type="button" class="btn-action-icon action-activate btn-aceptar-nombre" data-bs-toggle="tooltip"
+                      title="Aceptar el nombre nuevo del SIGA">
+                      <i class="bx bx-check"></i>
+                    </button>
+                  @endisset
+                  @if ($p->estado !== 'RESUELTO' && ! isset($renombres[$p->id_pendiente]))
                     <button type="button" class="btn-action-icon action-edit btn-asociar" data-bs-toggle="tooltip"
                       title="Asociar a una fila existente">
                       <i class="bx bx-link"></i>
@@ -262,7 +286,7 @@
             </div>
 
             {{-- Nombre (todos menos colaborador) --}}
-            <div class="campos-tipo" data-tipos="CATEGORIA,MARCA,MODELO,UBICACION,DEPENDENCIA">
+            <div class="campos-tipo" data-tipos="CATEGORIA,MARCA,MODELO,DEPENDENCIA">
               <div class="form-floating form-floating-outline mb-4">
                 <input type="text" class="form-control" id="crear_nombre" name="nombre" placeholder="Nombre">
                 <label>Nombre <span class="text-danger">*</span></label>
@@ -305,43 +329,6 @@
                 <label>Descripción</label>
                 <div class="invalid-feedback"></div>
               </div>
-            </div>
-
-            {{-- Ubicación --}}
-            <div class="campos-tipo" data-tipos="UBICACION">
-              <div class="form-floating form-floating-outline mb-4">
-                <select class="form-select" id="crear_id_sede" name="id_sede">
-                  <option value="">Elige la sede…</option>
-                  @foreach ($sedes as $sede)
-                    <option value="{{ $sede->id_sede }}">{{ $sede->nombre_sede }}</option>
-                  @endforeach
-                </select>
-                <label>Sede <span class="text-danger">*</span></label>
-                <div class="invalid-feedback"></div>
-              </div>
-              <div class="row g-3">
-                <div class="col-sm-7">
-                  <div class="form-floating form-floating-outline">
-                    <select class="form-select" name="tipo">
-                      @foreach ($tiposUbicacion as $t)
-                        <option value="{{ $t }}" @selected($t === 'OFICINA')>{{ ucfirst(strtolower($t)) }}</option>
-                      @endforeach
-                    </select>
-                    <label>Tipo <span class="text-danger">*</span></label>
-                    <div class="invalid-feedback"></div>
-                  </div>
-                </div>
-                <div class="col-sm-5">
-                  <div class="form-floating form-floating-outline">
-                    <input type="text" class="form-control" name="codigo" placeholder="Código">
-                    <label>Código</label>
-                    <div class="invalid-feedback"></div>
-                  </div>
-                </div>
-              </div>
-              <small class="text-muted d-block mt-3">
-                En SIGA el ambiente no tiene sede: elige dónde está físicamente. La ubicación nueva queda con el código SIGA del pendiente.
-              </small>
             </div>
 
             {{-- Colaborador --}}
@@ -420,6 +407,7 @@
       crear: '{{ route('siga.pendientes.crear', '__ID__') }}',
       ignorar: '{{ route('siga.pendientes.ignorar', '__ID__') }}',
       reabrir: '{{ route('siga.pendientes.reabrir', '__ID__') }}',
+      aceptarNombre: '{{ route('siga.pendientes.aceptarNombre', '__ID__') }}',
       syncEjecutar: '{{ route('siga.sync.ejecutar') }}',
       syncEstado: '{{ route('siga.sync.estado') }}',
     };

@@ -31,6 +31,12 @@ class UbicacionPorCodigoTest extends TestCase
         return DB::table('siga_pendientes')->where('tipo', 'UBICACION')->where('estado', $estado);
     }
 
+    /** Desde la F4 la ubicación no genera pendientes: el ciclo de vida se prueba con un modelo desconocido. */
+    private function pendientesModelo(string $estado = 'PENDIENTE')
+    {
+        return DB::table('siga_pendientes')->where('tipo', 'MODELO')->where('estado', $estado);
+    }
+
     // --- Resolución ---------------------------------------------------------
 
     public function test_un_solo_candidato_se_resuelve_aunque_este_en_otra_sede(): void
@@ -69,7 +75,7 @@ class UbicacionPorCodigoTest extends TestCase
         $this->assertSame(0, $resultado['activos_marcados_pendiente']);
     }
 
-    public function test_un_activo_nuevo_con_codigo_ambiguo_queda_pendiente_con_el_codigo_como_contexto(): void
+    public function test_un_activo_nuevo_con_codigo_ambiguo_queda_sin_ubicacion_siga_y_sin_pendiente(): void
     {
         $this->crearUbicacion($this->idOtraSede, 'OFICINA A', ['codigo_siga' => '100-1']);
 
@@ -77,13 +83,13 @@ class UbicacionPorCodigoTest extends TestCase
         $this->cargarEspejo($fila);
         $this->sincronizar();
 
-        $this->assertNull($this->activoSiga($fila)->id_ubicacion_actual);
-        $pendiente = $this->pendientesUbicacion()->sole();
-        $this->assertSame('OFICINA A', $pendiente->valor_origen);
-        $this->assertSame('100-1', $pendiente->contexto);
+        $activo = $this->activoSiga($fila);
+        $this->assertNull($activo->id_ubicacion_actual);
+        $this->assertNull($this->snapshotDe($activo)->id_ubicacion_siga);
+        $this->assertSame(0, DB::table('siga_pendientes')->where('tipo', 'UBICACION')->count());
     }
 
-    public function test_sin_candidatos_queda_pendiente_y_al_asociarlo_la_siguiente_corrida_lo_resuelve(): void
+    public function test_sin_candidatos_no_genera_pendiente_y_un_alias_resuelto_antes_de_f4_se_sigue_aplicando(): void
     {
         $fila = $this->filaEspejo($this->ambiente('300-7', 'AMBIENTE NUEVO'));
         $this->cargarEspejo($fila);
@@ -91,12 +97,11 @@ class UbicacionPorCodigoTest extends TestCase
 
         $activo = $this->activoSiga($fila);
         $this->assertNull($activo->id_ubicacion_actual);
-        $pendiente = $this->pendientesUbicacion()->sole();
-        $this->assertSame('300-7', $pendiente->contexto);
+        $this->assertSame(0, DB::table('siga_pendientes')->count());
 
-        // Resuelto a mano (como hace la pantalla de pendientes).
-        DB::table('siga_pendientes')->where('id_pendiente', $pendiente->id_pendiente)
-            ->update(['estado' => 'RESUELTO', 'id_destino_resuelto' => $this->idUbicacionB]);
+        // Pendiente de ubicación resuelto antes de la F4: sigue sirviendo de alias.
+        DB::table('siga_pendientes')->insert(['tipo' => 'UBICACION', 'valor_origen' => 'AMBIENTE NUEVO', 'contexto' => '300-7',
+            'estado' => 'RESUELTO', 'id_destino_resuelto' => $this->idUbicacionB]);
         $this->sincronizar();
 
         $this->assertSame($this->idUbicacionB, $this->snapshotDe($activo)->id_ubicacion_siga);
@@ -165,27 +170,27 @@ class UbicacionPorCodigoTest extends TestCase
 
     public function test_un_pendiente_cerrado_que_reaparece_se_reabre(): void
     {
-        $fila = $this->filaEspejo($this->ambiente('300-7', 'AMBIENTE NUEVO'));
+        $fila = $this->filaEspejo(['modelo' => 'MODELO DESCONOCIDO']);
         $this->cargarEspejo($fila);
         $this->sincronizar();
-        $this->assertSame(1, $this->pendientesUbicacion()->count());
+        $this->assertSame(1, $this->pendientesModelo()->count());
 
-        // El bien cambia a un ambiente conocido: el pendiente deja de aparecer y se cierra.
-        $this->cargarEspejo($this->ambiente('100-1', 'OFICINA A') + $fila);
+        // El bien pasa a un modelo conocido: el pendiente deja de aparecer y se cierra.
+        $this->cargarEspejo(['modelo' => 'PRODESK 400'] + $fila);
         $this->assertSame(1, $this->sincronizar()['pendientes_cerrados']);
-        $this->assertSame(0, $this->pendientesUbicacion()->count());
+        $this->assertSame(0, $this->pendientesModelo()->count());
 
-        // Vuelve al ambiente desconocido: se reabre el mismo registro.
+        // Vuelve al modelo desconocido: se reabre el mismo registro.
         $this->cargarEspejo($fila);
         $this->sincronizar();
-        $this->assertSame(1, $this->pendientesUbicacion()->count());
+        $this->assertSame(1, $this->pendientesModelo()->count());
         $this->assertSame(1, DB::table('siga_pendientes')->count());
         $this->assertNull(DB::table('siga_pendientes')->value('resuelto_en'));
     }
 
     public function test_un_pendiente_ignorado_no_se_reabre_ni_se_cierra(): void
     {
-        $fila = $this->filaEspejo($this->ambiente('300-7', 'AMBIENTE NUEVO'));
+        $fila = $this->filaEspejo(['modelo' => 'MODELO DESCONOCIDO']);
         $this->cargarEspejo($fila);
         $this->sincronizar();
         DB::table('siga_pendientes')->update(['estado' => 'IGNORADO']);
