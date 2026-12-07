@@ -210,6 +210,8 @@ Route::middleware(['auth', 'activo', 'no.cache'])->group(function () {
     Route::post('/pendientes/{id}/asociar', [SigaPendienteController::class, 'asociar'])->name('pendientes.asociar');
     Route::post('/pendientes/{id}/crear', [SigaPendienteController::class, 'crear'])->name('pendientes.crear');
     Route::post('/pendientes/{id}/ignorar', [SigaPendienteController::class, 'ignorar'])->name('pendientes.ignorar');
+    Route::get('/pendientes/{id}/afectados', [SigaPendienteController::class, 'afectados'])->name('pendientes.afectados');
+    Route::post('/pendientes/{id}/cambiar', [SigaPendienteController::class, 'cambiar'])->name('pendientes.cambiar');
     Route::post('/pendientes/{id}/reabrir', [SigaPendienteController::class, 'reabrir'])->name('pendientes.reabrir');
     Route::post('/pendientes/{id}/aceptar-nombre', [SigaPendienteController::class, 'aceptarNombre'])->name('pendientes.aceptarNombre');
     // Botón "Sincronizar ahora": corre siga:sync en la petición; estado = última corrida.

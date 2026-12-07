@@ -269,6 +269,122 @@ class SigaPendienteController extends Controller
         return $renombres;
     }
 
+    /** Campo del activo que recibe cada tipo de valor (los que el sync asigna desde un enlace). */
+    private const CAMPO_ACTIVO = ['CATEGORIA' => 'id_categoria', 'MARCA' => 'id_marca', 'MODELO' => 'id_modelo'];
+
+    /** Para el modal de «Cambiar asociación»: a qué está asociado hoy y cuántos bienes lo recibieron. */
+    public function afectados(int $id): JsonResponse
+    {
+        $pendiente = $this->pendienteAsociado($id);
+
+        return response()->json([
+            'destino' => $this->etiquetasDestino($pendiente->tipo, [$pendiente->id_destino_resuelto])[$pendiente->id_destino_resuelto] ?? null,
+            'total'   => $this->bienesAfectados($pendiente)->count(),
+        ]);
+    }
+
+    /**
+     * Corrige una asociación hecha por error: el valor del SIGA pasa a apuntar
+     * a otra fila (lo usan los bienes que lleguen) y, si se pide, también se
+     * corrigen los bienes que ya recibieron la fila anterior por este valor.
+     */
+    public function cambiar(Request $request, int $id): JsonResponse
+    {
+        $pendiente = $this->pendienteAsociado($id);
+
+        $request->validate(
+            ['id_destino' => 'required|integer', 'aplicar' => 'boolean'],
+            ['id_destino.required' => 'Selecciona la fila de GAPTI a la que corresponde.']
+        );
+
+        $idNuevo    = (int) $request->id_destino;
+        $idAnterior = (int) $pendiente->id_destino_resuelto;
+        $pk         = self::DESTINOS[$pendiente->tipo][1];
+
+        if ($idNuevo === $idAnterior) {
+            throw ValidationException::withMessages(['id_destino' => 'Ya está asociado a esa fila.']);
+        }
+        if (! $this->queryDestino($pendiente)->where($pk, $idNuevo)->exists()) {
+            throw ValidationException::withMessages(['id_destino' => 'La fila seleccionada no existe o no corresponde al contexto de este valor.']);
+        }
+
+        $corregidos = DB::transaction(function () use ($pendiente, $idNuevo, $idAnterior, $request) {
+            $bienes = $request->boolean('aplicar') ? $this->bienesAfectados($pendiente) : collect();
+
+            $this->desenlazarCodigoSiga($pendiente);
+            $this->marcarResuelto($pendiente, $idNuevo, "Asociación cambiada (antes #{$idAnterior})");
+
+            $campo = self::CAMPO_ACTIVO[$pendiente->tipo] ?? null;
+            foreach ($bienes as $activo) {
+                $anterior = [$campo => $activo->{$campo}];
+                $activo->{$campo} = $idNuevo;
+                // El modelo es de la marca: con otra marca se vuelve a buscar en la próxima sincronización.
+                if ($campo === 'id_marca' && $activo->id_modelo !== null) {
+                    $anterior['id_modelo'] = $activo->id_modelo;
+                    $activo->id_modelo = null;
+                }
+                $activo->save();
+
+                AuditoriaCambio::registrar('ACTIVO', $activo->id_activo, 'ACTUALIZAR', $anterior, $activo->only(array_keys($anterior)),
+                    "Asociación SIGA corregida — {$pendiente->tipo}: {$pendiente->valor_origen}");
+            }
+
+            return $bienes->count();
+        });
+
+        $message = 'Asociación cambiada.' . match (true) {
+            $corregidos === 0 => '',
+            $corregidos === 1 => ' Se corrigió 1 bien.',
+            default           => " Se corrigieron {$corregidos} bienes.",
+        };
+
+        return response()->json(['success' => true, 'message' => $message]);
+    }
+
+    /**
+     * Bienes que hoy tienen la fila asociada a este valor y lo traen en el
+     * SIGA (código de familia o de marca, o texto del modelo en esa marca):
+     * los que la recibieron por esta asociación. Un bien al que TI le puso
+     * otra fila a mano no aparece.
+     */
+    private function bienesAfectados(SigaPendiente $pendiente)
+    {
+        $campo = self::CAMPO_ACTIVO[$pendiente->tipo] ?? null;
+        if ($campo === null) {
+            return collect();
+        }
+
+        $clave = SigaCorrespondenceResolver::normalizar($pendiente->valor_origen);
+
+        return Activo::query()
+            ->join('siga_patrimonio_ti as e', 'e.codigo_siga', '=', 'activo.codigo_siga')
+            ->where("activo.{$campo}", $pendiente->id_destino_resuelto)
+            ->when($pendiente->tipo === 'MODELO', fn ($q) => $q->where('activo.id_marca', (int) $pendiente->contexto))
+            ->get(['activo.*', 'e.grupo_bien', 'e.familia_bien', 'e.tipo_marca', 'e.marca', 'e.marca_nombre', 'e.modelo as modelo_siga'])
+            ->filter(fn ($a) => match ($pendiente->tipo) {
+                'CATEGORIA' => SigaFamiliaCategoria::codigo($a->grupo_bien, $a->familia_bien) === $pendiente->contexto,
+                'MARCA'     => $pendiente->contexto !== null
+                    ? SigaMarca::codigo($a->tipo_marca, $a->marca) === $pendiente->contexto
+                    : SigaCorrespondenceResolver::normalizar($a->marca_nombre) === $clave,
+                'MODELO'    => SigaCorrespondenceResolver::normalizar($a->modelo_siga) === $clave,
+            })
+            ->pluck('id_activo')
+            // Se vuelven a leer sin las columnas del espejo, para que save() solo escriba las del activo.
+            ->pipe(fn ($ids) => Activo::whereIn('id_activo', $ids)->get());
+    }
+
+    /** Solo un valor resuelto con una fila de destino tiene asociación que cambiar. */
+    private function pendienteAsociado(int $id): SigaPendiente
+    {
+        $pendiente = $this->pendienteVisible($id);
+
+        if ($pendiente->estado !== 'RESUELTO' || $pendiente->id_destino_resuelto === null) {
+            abort(response()->json(['success' => false, 'message' => 'Este valor no tiene una asociación que cambiar.'], 422));
+        }
+
+        return $pendiente;
+    }
+
     /** Devuelve a PENDIENTE un valor resuelto o ignorado por error (deja de usarse como alias). */
     public function reabrir(int $id): JsonResponse
     {
@@ -371,7 +487,7 @@ class SigaPendienteController extends Controller
         if ($pendiente->estado === 'RESUELTO') {
             abort(response()->json([
                 'success' => false,
-                'message' => 'Este valor ya está resuelto. Reábrelo si necesitas cambiar su asociación.',
+                'message' => 'Este valor ya está resuelto. Usa «Cambiar asociación» si necesitas corregirlo.',
             ], 422));
         }
 

@@ -61,9 +61,18 @@ $(function () {
   const selDestino = $('#asociar_id_destino');
   const btnAsociar = $('#btnAsociar');
 
-  $('#tablaPendientesSiga').on('click', '.btn-asociar', function () {
-    actual = leerFila(this);
+  // El mismo modal sirve para asociar un pendiente y para cambiar una asociación hecha por error.
+  let cambiando = false;
+
+  function abrirModalAsociar(btn, modoCambiar) {
+    actual = leerFila(btn);
+    cambiando = modoCambiar;
     pintarCabecera(modalAsociar);
+    modalAsociar.find('.js-titulo-asociar').toggleClass('d-none', modoCambiar);
+    modalAsociar.find('.js-titulo-cambiar').toggleClass('d-none', !modoCambiar);
+    modalAsociar.find('.js-cambiar').addClass('d-none');
+    modalAsociar.find('.js-boton-texto').text(modoCambiar ? 'Cambiar' : 'Asociar');
+    $('#cambiar_aplicar').prop('checked', true);
     modalAsociar.find('.js-hint-contexto').text(HINTS[actual.tipo] ?? '');
     modalAsociar.find('.js-error').text('');
 
@@ -84,7 +93,25 @@ $(function () {
       }
     });
 
+    if (modoCambiar) {
+      $.get(url('afectados', actual.id)).done(res => {
+        modalAsociar.find('.js-destino-actual').text(res.destino ?? '—');
+        modalAsociar.find('.js-cambiar').not('.js-aplicar-wrap').removeClass('d-none');
+        modalAsociar.find('.js-total').text(res.total);
+        modalAsociar.find('.js-aplicar-wrap').toggleClass('d-none', res.total === 0);
+        modalAsociar.find('.js-hint-marca').toggleClass('d-none', actual.tipo !== 'MARCA');
+      });
+    }
+
     modalAsociar.modal('show');
+  }
+
+  $('#tablaPendientesSiga').on('click', '.btn-asociar', function () {
+    abrirModalAsociar(this, false);
+  });
+
+  $('#tablaPendientesSiga').on('click', '.btn-cambiar', function () {
+    abrirModalAsociar(this, true);
   });
 
   formAsociar.on('submit', function (e) {
@@ -92,10 +119,12 @@ $(function () {
     modalAsociar.find('.js-error').text('');
     cargando(btnAsociar, true);
 
+    const aplicar = cambiando && !modalAsociar.find('.js-aplicar-wrap').hasClass('d-none') && $('#cambiar_aplicar').is(':checked');
+
     $.ajax({
-      url: url('asociar', actual.id),
+      url: url(cambiando ? 'cambiar' : 'asociar', actual.id),
       type: 'POST',
-      data: { id_destino: selDestino.val() },
+      data: cambiando ? { id_destino: selDestino.val(), aplicar: aplicar ? 1 : 0 } : { id_destino: selDestino.val() },
       success(res) {
         cargando(btnAsociar, false);
         modalAsociar.modal('hide');

@@ -42,7 +42,8 @@
           <li><strong>Su destino está desactivado:</strong> el valor estaba enlazado a una categoría, marca o modelo que luego se desactivó en Catálogos. Como en el formulario de activos, no se asigna a los bienes que lleguen; asócialo a otra fila o reactiva esa. Los bienes que ya la tienen no cambian.</li>
           <li><strong>Modelo:</strong> el SIGA no tiene código de modelo, solo texto. Un texto nuevo se asocia a un modelo existente de esa marca (queda como otra forma de escribirlo) o se crea.</li>
           <li><strong>Colaborador:</strong> se busca por DNI.</li>
-          <li><strong>Ignorar:</strong> deja de pedirlo y los bienes quedan sin ese dato. <strong>Reabrir:</strong> deshace lo resuelto o ignorado.</li>
+          <li><strong>Ignorar:</strong> deja de pedirlo y los bienes quedan sin ese dato. <strong>Reabrir:</strong> vuelve a pedir un valor ignorado.</li>
+          <li><strong>Cambiar asociación:</strong> si un valor se asoció por error, elige la fila correcta. Puedes corregir también los bienes que ya recibieron la anterior; los que se cambiaron a mano no se tocan.</li>
           <li>La ubicación del SIGA es solo referencia: la ubicación real la registra TI, así que no genera pendientes.</li>
         </ul>
       </div>
@@ -225,6 +226,11 @@
                       title="Ignorar">
                       <i class="bx bx-block"></i>
                     </button>
+                  @elseif ($p->estado === 'RESUELTO' && $p->id_destino_resuelto !== null)
+                    <button type="button" class="btn-action-icon action-edit btn-cambiar" data-bs-toggle="tooltip"
+                      title="Cambiar asociación">
+                      <i class="bx bx-transfer-alt"></i>
+                    </button>
                   @else
                     <button type="button" class="btn-action-icon action-password btn-reabrir" data-bs-toggle="tooltip"
                       title="Reabrir como pendiente">
@@ -257,7 +263,8 @@
       <div class="modal-content">
         <div class="modal-header border-bottom py-5">
           <h5 class="modal-title fw-bold d-flex align-items-center">
-            <i class="bx bx-link me-2"></i>Asociar a <span class="js-tipo-label ms-1"></span> existente
+            <i class="bx bx-link me-2"></i><span class="js-titulo-asociar">Asociar a <span class="js-tipo-label ms-1"></span> existente</span>
+            <span class="js-titulo-cambiar d-none">Cambiar asociación</span>
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
@@ -268,6 +275,7 @@
             <div class="alert alert-secondary small mb-4">
               <div>Valor en SIGA: <strong class="js-valor"></strong></div>
               <div class="js-contexto-wrap">Contexto: <span class="js-contexto"></span></div>
+              <div class="js-cambiar d-none">Asociado hoy a: <strong class="js-destino-actual"></strong></div>
             </div>
 
             <label class="form-label" for="asociar_id_destino">
@@ -276,13 +284,21 @@
             <select class="form-select" id="asociar_id_destino" name="id_destino"></select>
             <div class="invalid-feedback d-block js-error" data-campo="id_destino"></div>
             <small class="text-muted d-block mt-2 js-hint-contexto"></small>
+
+            <div class="form-check mt-4 js-cambiar js-aplicar-wrap d-none">
+              <input class="form-check-input" type="checkbox" id="cambiar_aplicar" checked>
+              <label class="form-check-label" for="cambiar_aplicar">
+                Corregir también los <strong class="js-total"></strong> bienes que ya la recibieron por este valor
+              </label>
+              <small class="text-muted d-block js-hint-marca d-none">Al cambiar la marca, su modelo se vuelve a buscar en la próxima sincronización.</small>
+            </div>
           </div>
 
           <div class="modal-footer border-top py-5">
             <button type="button" class="btn btn-label-danger" data-bs-dismiss="modal">Cancelar</button>
             <button type="submit" class="btn btn-primary" id="btnAsociar">
               <span class="spinner-border spinner-border-sm d-none me-1" role="status"></span>
-              Asociar
+              <span class="js-boton-texto">Asociar</span>
             </button>
           </div>
         </form>
@@ -433,6 +449,8 @@
       crear: '{{ route('siga.pendientes.crear', '__ID__') }}',
       ignorar: '{{ route('siga.pendientes.ignorar', '__ID__') }}',
       reabrir: '{{ route('siga.pendientes.reabrir', '__ID__') }}',
+      afectados: '{{ route('siga.pendientes.afectados', '__ID__') }}',
+      cambiar: '{{ route('siga.pendientes.cambiar', '__ID__') }}',
       aceptarNombre: '{{ route('siga.pendientes.aceptarNombre', '__ID__') }}',
       syncEjecutar: '{{ route('siga.sync.ejecutar') }}',
       syncEstado: '{{ route('siga.sync.estado') }}',
