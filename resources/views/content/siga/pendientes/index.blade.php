@@ -170,7 +170,8 @@
                 <span class="badge bg-label-{{ $estadoBadge[$p->estado] }}">{{ ucfirst(strtolower($p->estado)) }}</span>
                 @if ($p->estado === 'RESUELTO' && $p->id_destino_resuelto === null)
                   {{-- Cerrado por siga:sync: el valor dejó de aparecer en una corrida completa. --}}
-                  <small class="text-muted d-block mt-1">Se cerró solo: ya no aparece en SIGA · {{ $p->resuelto_en?->format('d/m/Y') }}</small>
+                  {{-- Pasa si el valor ya se reconoce (p. ej. se agregó al catálogo de GAPTI) o si ningún bien del SIGA lo trae. --}}
+                  <small class="text-muted d-block mt-1">Se cerró solo: la sincronización ya no lo pide · {{ $p->resuelto_en?->format('d/m/Y') }}</small>
                 @else
                   @if ($p->estado === 'RESUELTO')
                     <small class="d-block mt-1">
