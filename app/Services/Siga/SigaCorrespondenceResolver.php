@@ -6,15 +6,16 @@ use App\Models\CategoriaActivo;
 use App\Models\Colaborador;
 use App\Models\Marca;
 use App\Models\Modelo;
+use App\Models\SigaFamiliaCategoria;
 use App\Models\Sede_Dependencia;
 use App\Models\Ubicacion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Resuelve cada dimensión de una fila de SIGA (categoría según SigaReglas,
+ * Resuelve cada dimensión de una fila de SIGA (categoría por el código de familia,
  * marca_nombre, modelo, empleado_final, sede/pliego/ubicac_fisica, centro de costo)
- * contra las tablas de correspondencia (categoria_activo, marca, modelo,
+ * contra las tablas de correspondencia (siga_familia_categoria, marca, modelo,
  * colaboradores, sedes, ubicaciones, dependencias). Nunca lanza una excepción
  * por un valor no encontrado: cuando no hay match devuelve null y registra el
  * caso en siga_pendientes para revisión manual, sin bloquear el resto del sync.
@@ -29,7 +30,8 @@ class SigaCorrespondenceResolver
     private const VALORES_SIN_DATO = ['S/M', 'SIN MARCA', 'S/MARCA', 'SIN MODELO', 'S/MODELO', 'NO PRECISA', 'N/A', 'NA', '-', '--'];
 
     /** Caches en memoria para no golpear la BD por cada fila del query. */
-    private array $categoriaByNombre = [];
+    /** "GRUPO-FAMILIA" => id_categoria (null: familia conocida pero sin categoría). */
+    private array $categoriaByFamilia = [];
     private array $marcaByNombre = [];
     private array $modeloByMarcaYNombre = [];
     /** id_modelo => id_marca: un modelo solo vale para un activo de su marca. */
@@ -56,8 +58,8 @@ class SigaCorrespondenceResolver
 
     private function precargarCaches(): void
     {
-        foreach (CategoriaActivo::query()->select('id_categoria', 'nombre')->get() as $c) {
-            $this->categoriaByNombre[$this->normalizar($c->nombre)] = $c->id_categoria;
+        foreach (SigaFamiliaCategoria::query()->select('codigo_familia', 'id_categoria')->get() as $f) {
+            $this->categoriaByFamilia[$f->codigo_familia] = $f->id_categoria;
         }
 
         foreach (Marca::query()->select('id_marca', 'nombre')->get() as $m) {
@@ -183,16 +185,23 @@ class SigaCorrespondenceResolver
         return $t;
     }
 
-    public function resolverCategoria(?string $categoriaTi, string $codigoSigaActivo): ?int
+    /**
+     * Categoría por el código de familia del SIGA ("GRUPO-FAMILIA"), según
+     * siga_familia_categoria. Una familia sin categoría queda como pendiente
+     * CATEGORIA (valor: nombre de la familia; contexto: su código); al
+     * resolverla en la pantalla de pendientes se enlaza en esa tabla.
+     */
+    public function resolverCategoria(?string $grupoBien, ?string $familiaBien, ?string $nombreFamilia, string $codigoSigaActivo): ?int
     {
-        if (blank($categoriaTi) || $categoriaTi === 'Sin clasificar') {
+        $codigo = SigaFamiliaCategoria::codigo($grupoBien, $familiaBien);
+        if ($codigo === null) {
             return null;
         }
 
-        $id = $this->categoriaByNombre[self::normalizar($categoriaTi)]
-            ?? $this->alias('CATEGORIA', $categoriaTi);
+        $valor = blank($nombreFamilia) ? $codigo : trim($nombreFamilia);
+        $id = $this->categoriaByFamilia[$codigo] ?? $this->alias('CATEGORIA', $valor, $codigo);
         if ($id === null) {
-            $this->registrarPendiente('CATEGORIA', $categoriaTi, null, $codigoSigaActivo);
+            $this->registrarPendiente('CATEGORIA', $valor, $codigo, $codigoSigaActivo);
         }
 
         return $id;

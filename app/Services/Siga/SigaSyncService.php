@@ -233,7 +233,7 @@ class SigaSyncService
             $activo?->forceFill(['codigo_siga' => $codigoSiga]);
         }
 
-        $idCategoria = $this->resolver->resolverCategoria(SigaReglas::categoria($fila), $codigoSiga);
+        $idCategoria = $this->resolver->resolverCategoria($fila->grupo_bien, $fila->familia_bien, $fila->familia_nombre, $codigoSiga);
         $idMarca = $this->resolver->resolverMarca($fila->marca_nombre, $codigoSiga);
         $idModelo = $this->resolver->resolverModelo($idMarca, $fila->modelo, $codigoSiga);
         $idUbicacion = $this->resolver->resolverUbicacion(

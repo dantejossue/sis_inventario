@@ -9,6 +9,7 @@ use App\Models\Colaborador;
 use App\Models\Dependencia;
 use App\Models\Marca;
 use App\Models\Modelo;
+use App\Models\SigaFamiliaCategoria;
 use App\Models\SigaPendiente;
 use App\Models\Ubicacion;
 use App\Services\Siga\SigaCorrespondenceResolver;
@@ -231,6 +232,14 @@ class SigaPendienteController extends Controller
 
         $anterior = ['estado' => $pendiente->estado, 'id_destino_resuelto' => $pendiente->id_destino_resuelto];
 
+        // La familia deja de tener la categoría que se le dio al resolver.
+        if ($pendiente->tipo === 'CATEGORIA' && SigaFamiliaCategoria::esCodigo($pendiente->contexto)
+            && $pendiente->id_destino_resuelto !== null) {
+            SigaFamiliaCategoria::where('codigo_familia', $pendiente->contexto)
+                ->where('id_categoria', $pendiente->id_destino_resuelto)
+                ->update(['id_categoria' => null]);
+        }
+
         $pendiente->update([
             'estado'              => 'PENDIENTE',
             'id_destino_resuelto' => null,
@@ -276,6 +285,27 @@ class SigaPendienteController extends Controller
             ['estado' => $anterior],
             ['estado' => 'RESUELTO', 'tipo' => $pendiente->tipo, 'id_destino' => $idDestino],
             "{$motivo} — {$pendiente->tipo}: {$pendiente->valor_origen}");
+
+        $this->enlazarFamilia($pendiente, $idDestino);
+    }
+
+    /**
+     * Un pendiente CATEGORIA trae en `contexto` el código de familia del SIGA:
+     * resolverlo enlaza esa familia a la categoría (siga_familia_categoria),
+     * que es lo que siga:sync consulta primero.
+     */
+    private function enlazarFamilia(SigaPendiente $pendiente, int $idCategoria): void
+    {
+        if ($pendiente->tipo !== 'CATEGORIA' || ! SigaFamiliaCategoria::esCodigo($pendiente->contexto)) {
+            return;
+        }
+
+        [$grupo, $familia] = explode('-', $pendiente->contexto);
+        SigaFamiliaCategoria::updateOrCreate(
+            ['codigo_familia' => $pendiente->contexto],
+            ['grupo_bien' => $grupo, 'familia_bien' => $familia,
+             'nombre_familia_siga' => $pendiente->valor_origen, 'id_categoria' => $idCategoria],
+        );
     }
 
     /** Código SIGA del ambiente si el pendiente es de ubicación en el formato por código. */

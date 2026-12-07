@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activo;
+use App\Models\SigaFamiliaCategoria;
 use App\Services\Siga\SigaEspejo;
 use App\Services\Siga\SigaReglas;
 use App\Support\EstadoSiga;
@@ -83,12 +84,24 @@ class SigaEspejoController extends Controller
             'activo' => $activo,
             // Lo que las reglas de GAPTI sacan de esta fila (lo mismo que usa siga:sync).
             'interpretacion' => [
-                'categoria' => SigaReglas::categoria($fila),
+                'categoria' => $this->categoriaDeFamilia($fila),
                 'condicion' => Activo::CONDICION_LABELS[SigaReglas::condicion($fila)] ?? 'Sin dato',
                 'situacion' => Activo::SITUACION_LABELS[SigaReglas::situacion($fila)] ?? SigaReglas::situacion($fila),
             ],
             'motivoEstado' => $activo ? EstadoSiga::motivo($activo, $snapshot) : null,
         ]);
+    }
+
+    /** Categoría que siga:sync le asigna por su familia (siga_familia_categoria). */
+    private function categoriaDeFamilia(object $fila): string
+    {
+        $codigo = SigaFamiliaCategoria::codigo($fila->grupo_bien, $fila->familia_bien);
+        $nombre = $codigo === null ? null : SigaFamiliaCategoria::query()
+            ->join('categoria_activo as c', 'c.id_categoria', '=', 'siga_familia_categoria.id_categoria')
+            ->where('codigo_familia', $codigo)
+            ->value('c.nombre');
+
+        return $nombre ?? 'Sin categoría (familia ' . ($codigo ?? 'sin código') . ' pendiente de enlazar)';
     }
 
     /** Espejo + el activo de GAPTI con ese código SIGA (si lo hay, aunque esté dado de baja). */

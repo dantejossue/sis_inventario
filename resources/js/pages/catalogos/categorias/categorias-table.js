@@ -33,6 +33,23 @@ $(function () {
           `<span class="badge bg-label-info">${c} modelo${c !== 1 ? 's' : ''}</span>`
       },
       {
+        // Solo lectura: se enlazan desde Integración SIGA → Pendientes de conciliación.
+        data: 'familias_siga',
+        defaultContent: '',
+        render: (familias, type) => {
+          const lista = familias || [];
+          if (type !== 'display') return lista.map(f => `${f.codigo_familia} ${f.nombre_familia_siga ?? ''}`).join(' ');
+          if (!lista.length) return '<span class="text-muted">—</span>';
+          const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const detalle = lista
+            .map(f => `${esc(f.codigo_familia)} · ${esc(f.nombre_familia_siga)}`)
+            .join('<br>')
+            .replace(/"/g, '&quot;');
+          return `<span class="badge bg-label-secondary" data-bs-toggle="tooltip" data-bs-html="true" title="${detalle}">
+                    ${lista.length} familia${lista.length !== 1 ? 's' : ''}</span>`;
+        }
+      },
+      {
         data: 'estado',
         render: e =>
           e === 'ACTIVO'

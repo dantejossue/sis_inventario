@@ -53,4 +53,10 @@ class CategoriaActivo extends Model
     {
         return $this->hasMany(Modelo::class, 'id_categoria', 'id_categoria');
     }
+
+    /** Familias del SIGA que siga:sync clasifica en esta categoría. */
+    public function familiasSiga()
+    {
+        return $this->hasMany(SigaFamiliaCategoria::class, 'id_categoria', 'id_categoria')->orderBy('codigo_familia');
+    }
 }

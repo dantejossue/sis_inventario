@@ -28,6 +28,7 @@ class CategoriaTabletaTest extends TestCase
     {
         return $this->filaEspejo($valores + [
             'familia_bien' => '9493',
+            'familia_nombre' => 'TABLETA PAD',
             'nombre_item' => 'TABLETA PAD',
             'marca_nombre' => 'LENOVO',
             'modelo' => 'TB330XU',
@@ -60,10 +61,11 @@ class CategoriaTabletaTest extends TestCase
         $this->assertSame(0, DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->count());
     }
 
-    public function test_un_activo_existente_sin_categoria_la_recibe_con_su_ficha_y_el_pendiente_se_cierra(): void
+    public function test_un_activo_existente_sin_categoria_la_recibe_con_su_ficha_al_enlazar_su_familia(): void
     {
-        // Como estaban los 28: la categoría no existía al crearlos.
+        // Como estaban los 28: la categoría no existía al crearlos (la familia queda sin categoría).
         DB::table('categoria_activo')->where('nombre', 'Tableta')->delete();
+        $this->assertNull(DB::table('siga_familia_categoria')->where('codigo_familia', '74-9493')->value('id_categoria'));
         $fila = $this->filaTableta(['estado_actual' => 'N']); // DISPONIBLE
         $this->cargarEspejo($fila);
         $this->sincronizar();
@@ -72,11 +74,16 @@ class CategoriaTabletaTest extends TestCase
         $this->assertNull($activo->id_categoria);
         $this->assertSame('OBSERVADO', $activo->estado_siga);
         $this->assertFalse(ActivoTecnico::where('id_activo', $activo->id_activo)->exists());
-        $this->assertSame(1, DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->where('estado', 'PENDIENTE')->count());
+        $pendiente = DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->sole();
+        $this->assertSame(['PENDIENTE', 'TABLETA PAD', '74-9493'], [$pendiente->estado, $pendiente->valor_origen, $pendiente->contexto]);
 
-        // Se vuelve a crear la categoría (lo que hace la migración en gapti).
+        // Se vuelve a crear la categoría y TI enlaza la familia desde Pendientes.
         $this->artisan('migrate:refresh', ['--path' => 'database/migrations/2026_11_30_000002_add_tableta_to_categoria_activo.php'])->assertSuccessful();
-        $resultado = $this->sincronizar();
+        $this->actingAs($this->usuarioConRol())
+            ->postJson(route('siga.pendientes.asociar', $pendiente->id_pendiente), ['id_destino' => $this->idTableta()])
+            ->assertOk();
+        $this->assertSame($this->idTableta(), (int) DB::table('siga_familia_categoria')->where('codigo_familia', '74-9493')->value('id_categoria'));
+        $this->sincronizar();
 
         $activo->refresh();
         $this->assertSame($this->idTableta(), $activo->id_categoria);
@@ -84,7 +91,6 @@ class CategoriaTabletaTest extends TestCase
         $this->assertSame('DISPONIBLE', $activo->situacion_actual, 'La situación no cambia.');
         $ficha = ActivoTecnico::where('id_activo', $activo->id_activo)->sole();
         $this->assertSame(ActivoTecnico::estadoOperativoPara('DISPONIBLE'), $ficha->estado_operativo);
-        $this->assertSame(1, $resultado['pendientes_cerrados']);
         $this->assertSame('RESUELTO', DB::table('siga_pendientes')->where('tipo', 'CATEGORIA')->value('estado'));
     }
 

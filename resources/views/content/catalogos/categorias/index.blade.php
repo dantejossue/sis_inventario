@@ -24,6 +24,7 @@
             <th class="fw-bold">Nombre</th>
             <th class="fw-bold">Descripción</th>
             <th class="fw-bold">Modelos</th>
+            <th class="fw-bold">Familias SIGA</th>
             <th class="fw-bold">Estado</th>
             <th class="fw-bold">Acciones</th>
           </tr>

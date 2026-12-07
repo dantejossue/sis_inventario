@@ -10,7 +10,9 @@ class CategoriaActivoController extends Controller
 {
     public function index()
     {
-        $categorias = CategoriaActivo::withCount('modelos')->get();
+        $categorias = CategoriaActivo::withCount('modelos')
+            ->with('familiasSiga:codigo_familia,nombre_familia_siga,id_categoria')
+            ->get();
         $iconos = CategoriaActivo::ICONOS;
 
         return view('content.catalogos.categorias.index', compact('categorias', 'iconos'));
