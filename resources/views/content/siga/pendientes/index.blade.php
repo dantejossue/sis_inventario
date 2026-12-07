@@ -22,8 +22,8 @@
 
 @section('content')
 
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
+  <div class="row g-4 mb-4 align-items-start">
+    <div class="col-xl-8">
       <h4 class="fw-bold mb-1">
         <span class="text-muted fw-light">Administración del Sistema / Integración SIGA /</span>
         Pendientes de conciliación
@@ -36,7 +36,7 @@
         <i class="bx bx-help-circle"></i> ¿Cómo funciona?
       </a>
       <div class="collapse" id="ayudaPendientes">
-        <ul class="small text-muted mt-2 mb-0 ps-3" style="max-width: 760px">
+        <ul class="small text-muted mt-2 mb-0 ps-3">
           <li><strong>Categoría y marca</strong> se reconocen por el <em>código</em> del SIGA (familia y marca). Si aparece un código nuevo, elige a qué categoría o marca de GAPTI corresponde, o créala.</li>
           <li><strong>Cambió de nombre en el SIGA:</strong> el código ya estaba enlazado y el bien sigue recibiendo la misma categoría o marca; solo te avisamos. Al aceptar, se guarda el nombre nuevo del SIGA. El nombre en GAPTI no cambia: si quieres cambiarlo, hazlo en Catálogos.</li>
           <li><strong>Modelo:</strong> el SIGA no tiene código de modelo, solo texto. Un texto nuevo se asocia a un modelo existente de esa marca (queda como otra forma de escribirlo) o se crea.</li>
@@ -46,48 +46,41 @@
         </ul>
       </div>
     </div>
-    <div class="text-end small" id="sigaSyncPanel">
-      <div class="mb-2">
-        <span class="text-muted">Última sincronización:</span>
-        <span class="fw-semibold js-sync-fecha">{{ $ultimaSync ? \Illuminate\Support\Carbon::parse($ultimaSync->iniciado_en)->format('d/m/Y H:i') : '—' }}</span>
-        <span class="badge ms-1 js-sync-badge {{ $ultimaSync ? '' : 'd-none' }}"></span>
-      </div>
-      <div class="mb-2">
-        <span class="text-muted">Copia de SIGA del:</span>
-        <span class="fw-semibold {{ $espejoDesactualizado ? 'text-warning' : '' }}">{{ $espejoExtraidoEn ? \Illuminate\Support\Carbon::parse($espejoExtraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
-        @if ($rechazoEspejo)
-          <div class="text-danger" title="{{ $rechazoEspejo['resumen'] }}">
-            <i class="bx bx-error"></i> La copia de SIGA del {{ \Illuminate\Support\Carbon::parse($rechazoEspejo['fecha'])->format('d/m/Y H:i') }}
-            se rechazó ({{ implode(', ', $rechazoEspejo['reglas']) }}); el espejo quedó como estaba. Detalle en storage/logs/laravel.log.
+    <div class="col-xl-4">
+      <div class="card shadow-none border">
+        <div class="card-body small" id="sigaSyncPanel">
+          <div class="d-flex justify-content-between gap-2 mb-2">
+            <span class="text-muted">Última sincronización</span>
+            <span class="text-end">
+              <span class="fw-semibold js-sync-fecha">{{ $ultimaSync ? \Illuminate\Support\Carbon::parse($ultimaSync->iniciado_en)->format('d/m/Y H:i') : '—' }}</span>
+              <span class="badge ms-1 js-sync-badge {{ $ultimaSync ? '' : 'd-none' }}"></span>
+            </span>
           </div>
-        @endif
-        @if ($espejoDesactualizado)
-          <div class="text-warning">
-            <i class="bx bx-error-circle"></i> La copia no se actualiza hace más de un día: revisa la tarea programada.
+          <div class="mb-3">
+            <div class="d-flex justify-content-between gap-2">
+              <span class="text-muted">Copia de SIGA del</span>
+              <span class="fw-semibold text-end {{ $espejoDesactualizado ? 'text-warning' : '' }}">{{ $espejoExtraidoEn ? \Illuminate\Support\Carbon::parse($espejoExtraidoEn)->format('d/m/Y H:i') : 'aún no extraída' }}</span>
+            </div>
+            @if ($rechazoEspejo)
+              <div class="text-danger mt-1" title="{{ $rechazoEspejo['resumen'] }}">
+                <i class="bx bx-error"></i> La copia de SIGA del {{ \Illuminate\Support\Carbon::parse($rechazoEspejo['fecha'])->format('d/m/Y H:i') }}
+                se rechazó ({{ implode(', ', $rechazoEspejo['reglas']) }}); el espejo quedó como estaba. Detalle en storage/logs/laravel.log.
+              </div>
+            @endif
+            @if ($espejoDesactualizado)
+              <div class="text-warning mt-1">
+                <i class="bx bx-error-circle"></i> La copia no se actualiza hace más de un día: revisa la tarea programada.
+              </div>
+            @endif
           </div>
-        @endif
+          <button type="button" class="btn btn-sm btn-primary w-100" id="btnSincronizarSiga">
+            <i class="bx bx-sync me-1"></i><span class="js-sync-texto">Sincronizar ahora</span>
+          </button>
+          <div class="text-muted mt-2 js-sync-detalle"></div>
+        </div>
       </div>
-      <button type="button" class="btn btn-sm btn-primary" id="btnSincronizarSiga">
-        <i class="bx bx-sync me-1"></i><span class="js-sync-texto">Sincronizar ahora</span>
-      </button>
-      <div class="text-muted mt-2 js-sync-detalle"></div>
     </div>
   </div>
-
-  {{-- Estados --}}
-  <ul class="nav nav-pills flex-wrap gap-2 mb-4">
-    @foreach (\App\Models\SigaPendiente::ESTADOS as $e)
-      <li class="nav-item">
-        <a class="nav-link {{ $estado === $e ? 'active' : '' }}" href="{{ $urlEstado($e) }}">
-          {{ ucfirst(strtolower($e)) }}s
-          <span class="badge rounded-pill {{ $estado === $e ? 'bg-white text-primary' : 'bg-label-' . $estadoBadge[$e] }} ms-1">{{ $conteos[$e] ?? 0 }}</span>
-        </a>
-      </li>
-    @endforeach
-    <li class="nav-item">
-      <a class="nav-link {{ $estado === null ? 'active' : '' }}" href="{{ $urlEstado(null) }}">Todos</a>
-    </li>
-  </ul>
 
   {{-- Filtros --}}
   <div class="card mb-4">
@@ -118,8 +111,21 @@
   </div>
 
   <div class="card">
-    <div class="card-header border-bottom">
+    <div class="card-header border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
       <h5 class="mb-0">Valores ({{ $pendientes->total() }})</h5>
+      <ul class="nav nav-pills flex-wrap gap-1">
+        @foreach (\App\Models\SigaPendiente::ESTADOS as $e)
+          <li class="nav-item">
+            <a class="nav-link {{ $estado === $e ? 'active' : '' }}" href="{{ $urlEstado($e) }}">
+              {{ ucfirst(strtolower($e)) }}s
+              <span class="badge rounded-pill {{ $estado === $e ? 'bg-white text-primary' : 'bg-label-' . $estadoBadge[$e] }} ms-1">{{ $conteos[$e] ?? 0 }}</span>
+            </a>
+          </li>
+        @endforeach
+        <li class="nav-item">
+          <a class="nav-link {{ $estado === null ? 'active' : '' }}" href="{{ $urlEstado(null) }}">Todos</a>
+        </li>
+      </ul>
     </div>
     <div class="table-responsive">
       <table class="table table-hover mb-0 small" id="tablaPendientesSiga">
