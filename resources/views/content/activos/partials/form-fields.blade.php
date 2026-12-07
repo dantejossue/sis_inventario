@@ -742,7 +742,7 @@
           <div class="d-flex flex-wrap justify-content-center gap-2">
             <span class="badge bg-label-primary" id="previewCategoria">Laptop</span>
             <span class="badge bg-label-success" id="previewCondicion">Bueno</span>
-            <span class="badge bg-label-info" id="previewSituacion">Disponible</span>
+            <span class="badge bg-label-info" id="previewSituacion">Sin uso</span>
           </div>
         </div>
 

@@ -67,7 +67,7 @@
             'white',
             'primary',
             'bxs-devices',
-            $kpis['disponible'] . ' disponibles',
+            $kpis['disponible'] . ' sin uso',
             'text-primary',
             'todas',
         ],

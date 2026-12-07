@@ -43,7 +43,9 @@ class Activo extends Model
     ];
 
     public const SITUACION_LABELS = [
-        'DISPONIBLE'       => 'Disponible',
+        // "Sin uso": no se está usando (guardado o de reserva); puede tener un
+        // responsable que lo custodia. Es el "Estado de uso: NO" del SIGA.
+        'DISPONIBLE'       => 'Sin uso',
         'EN_USO'           => 'En uso',
         'EN_PRESTAMO'      => 'En préstamo',
         'EN_MANTENIMIENTO' => 'En mantenimiento',

@@ -51,7 +51,7 @@ $(function () {
   };
 
   const situacionMinus = {
-    DISPONIBLE: 'Disponible',
+    DISPONIBLE: 'Sin uso',
     EN_USO: 'En uso',
     EN_PRESTAMO: 'En préstamo',
     EN_MANTENIMIENTO: 'En mantenimiento',

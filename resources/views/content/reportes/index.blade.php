@@ -40,7 +40,7 @@
     @php
       $tarjetas = [
           ['Total activos', $kpis['total'], 'primary', 'bx-devices'],
-          ['Disponibles', $kpis['disponible'], 'success', 'bx-check-circle'],
+          ['Sin uso', $kpis['disponible'], 'success', 'bx-check-circle'],
           ['En uso', $kpis['en_uso'], 'info', 'bx-user-check'],
           ['En préstamo', $kpis['en_prestamo'], 'info', 'bx-time-five'],
           ['En mantenimiento', $kpis['en_mantenimiento'], 'warning', 'bx-wrench'],

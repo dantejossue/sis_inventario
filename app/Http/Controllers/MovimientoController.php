@@ -609,8 +609,8 @@ class MovimientoController extends Controller
     private function motivoRegla(string $tipo): string
     {
         return match ($tipo) {
-            'PRESTAMO'       => 'Solo se presta un activo DISPONIBLE o EN USO (no en mantenimiento, proveedor, prestado ni dado de baja).',
-            'TRANSFERENCIA'  => 'Solo se transfiere un activo DISPONIBLE o EN USO.',
+            'PRESTAMO'       => 'Solo se presta un activo en uso o sin uso (no en mantenimiento, proveedor, prestado ni dado de baja).',
+            'TRANSFERENCIA'  => 'Solo se transfiere un activo en uso o sin uso.',
             'REGULARIZACION' => 'No se puede regularizar un activo dado de baja.',
             default          => '',
         };

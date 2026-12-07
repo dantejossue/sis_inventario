@@ -53,7 +53,7 @@ class Analytics extends Controller
         'valor'  => $totalActivos,
         'color'  => 'primary',
         'icono'  => 'bx-devices',
-        'sub'    => ($porSituacion['DISPONIBLE'] ?? 0) . ' disponibles',
+        'sub'    => ($porSituacion['DISPONIBLE'] ?? 0) . ' sin uso',
         'ruta'   => route('activos.index'),
       ],
       [

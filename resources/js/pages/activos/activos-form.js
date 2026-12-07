@@ -82,7 +82,7 @@ $(function () {
     const condicion = condSel && condSel.value ? condSel.textContent.trim() : '—';
     const respSel = document.querySelector('#id_responsable_actual option:checked');
     const responsable = respSel && respSel.value ? respSel.textContent.trim() : 'Sin responsable';
-    const situacion = respSel && respSel.value ? 'En uso' : 'Disponible';
+    const situacion = respSel && respSel.value ? 'En uso' : 'Sin uso';
     const nombre = (marca || modelo) ? `${marca} ${modelo}`.trim() : 'Nuevo activo';
 
     setText('previewNombreActivo', nombre);
