@@ -213,6 +213,14 @@ return new class extends Migration
                 ];
             }
             DB::table('siga_marca')->insert($filas);
+
+            // Como en la revisión de TI, toda marca de GAPTI corresponde a un código del
+            // SIGA: las de ejemplo de la migración inicial (ACER, ASUS) se quitan si no se usan.
+            DB::table('marca')
+                ->whereNotIn('id_marca', DB::table('siga_marca')->whereNotNull('id_marca')->select('id_marca'))
+                ->whereNotIn('id_marca', DB::table('modelo')->select('id_marca'))
+                ->whereNotIn('id_marca', DB::table('activo')->whereNotNull('id_marca')->select('id_marca'))
+                ->delete();
         });
     }
 

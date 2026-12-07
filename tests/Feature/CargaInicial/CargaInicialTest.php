@@ -282,6 +282,30 @@ class CargaInicialTest extends TestCase
         $this->assertSame([], $forzado['errores'], 'Con --ignorar-origen se acepta (copia exacta de la base).');
     }
 
+    public function test_la_plantilla_sin_ids_se_carga_en_otra_base_enlazando_por_nombre_y_ruta(): void
+    {
+        $this->crearCatalogosSiga();
+        $idDep = DB::table('dependencias')->insertGetId(['nombre_dependencia' => 'OFICINA DE TI']);
+        $idSd = DB::table('sede_dependencia')->insertGetId(['id_sede' => $this->idSedePrincipal, 'id_dependencia' => $idDep]);
+        DB::table('colaboradores')->where('id_colaborador', $this->idColaborador)->update(['id_sede_dependencia' => $idSd]);
+        $piso = $this->crearUbicacion($this->idSedePrincipal, 'PISO 01', ['tipo' => 'PISO']);
+        $this->crearUbicacion($this->idSedePrincipal, 'SALON 101', ['tipo' => 'AULA', 'id_ubicacion_padre' => $piso]);
+
+        (new CargaInicialPlantilla())->generar($this->archivo, sinIds: true);
+        $hoja = IOFactory::load($this->archivo)->getSheetByName(H::COLABORADORES);
+        $this->assertNull($hoja->getCell('A2')->getValue(), 'Sin ID.');
+        $this->assertSame('OFICINA DE TI', $hoja->getCell('G2')->getValue(), 'La dependencia va como texto, no como fórmula.');
+
+        // Otra base: el Excel no trae ID, así que se acepta y cada fila se enlaza por nombre / ruta.
+        config(['app.url' => 'https://otro-servidor.example']);
+        $resultado = (new CargaInicialImportador())->importar($this->archivo);
+
+        $this->assertSame([], $resultado['errores'], $this->mensajes($resultado));
+        foreach ($resultado['conteo'] as $nombre => $c) {
+            $this->assertSame(0, $c['creados'], "La hoja {$nombre} no debía duplicar nada.");
+        }
+    }
+
     public function test_la_superior_elegida_de_la_lista_trae_la_sede_y_debe_ser_la_misma(): void
     {
         $resultado = $this->importar([

@@ -24,8 +24,9 @@ class CargaInicialPlantilla
     /**
      * @param  array<string, list<array<string, mixed>>>  $filasExtra  hoja => filas (columna => valor) a agregar sin ID
      * @param  array<string, list<array<string, mixed>>>  $reemplazar  hoja => filas que reemplazan a las de GAPTI (propuesta armada aparte)
+     * @param  bool  $sinIds  para cargar OTRA base (p. ej. producción vacía): sin ningún ID
      */
-    public function generar(string $ruta, array $filasExtra = [], array $reemplazar = []): array
+    public function generar(string $ruta, array $filasExtra = [], array $reemplazar = [], bool $sinIds = false): array
     {
         $libro = new Spreadsheet();
         $this->hojaInstrucciones($libro->getActiveSheet());
@@ -35,6 +36,13 @@ class CargaInicialPlantilla
             $hoja = $libro->createSheet();
             $hoja->setTitle($nombre);
             $filas = array_merge($reemplazar[$nombre] ?? $this->filas($nombre), $filasExtra[$nombre] ?? []);
+            if ($sinIds) {
+                // Los ID solo valen en esta base. Sin ID SEDE / ID DEPENDENCIA, la sede y la
+                // dependencia se escriben como texto (no como fórmula) y el importador las
+                // enlaza por nombre; las ubicaciones, por su ruta (UBICACIÓN SUPERIOR).
+                $sinId = ['ID SEDE' => null, 'ID DEPENDENCIA' => null, 'UNIR A (ID)' => null];
+                $filas = array_map(fn (array $f) => array_merge($f, ['ID' => null], array_intersect_key($sinId, $f)), $filas);
+            }
             $this->escribir($hoja, $nombre, $filas);
             $conteo[$nombre] = count($filas);
         }
